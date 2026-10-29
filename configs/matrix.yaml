@@ -1,0 +1,21 @@
+# Configuration matrix. 8 GPUs in every run (cs471 QoS: 8 GPUs per job,
+# 3 days max, 32 GPUs shared by the whole class).
+# Run all sweeps of one layout within one allocation: a layout or topology
+# change restarts the server and re-reads the checkpoint.
+
+model: zai-org/GLM-5.3-Flash   # 321B total / 18B active, FP8, 34 KDA + 11 MLA layers
+engine: vllm                   # image vllm/vllm-openai:glm53-flash
+cluster: kuma                  # SCITAS, H100, InfiniBand
+
+topologies:
+  2x4: {nodes: 2, gpus_per_node: 4, layouts: [TP8, TEP8, TP4xPP2, TP2xPP4]}
+  4x2: {nodes: 4, gpus_per_node: 2, layouts: [TP8, TEP8, TP4xPP2, TP2xPP4]}
+
+batch_size: [1, 8, 32, 128]
+input_length: [512, 4096, 32768]
+output_length: [128, 1024]
+pass_size: [512, 2048, 4096, 8192]   # H1 prefill sweep
+input_text: [random, speed-bench]
+
+# Expected infeasible (analysis/feasibility.py): TP8/TEP8 at batch 128 x 32K.
+# Configurations beyond the cache pool measured at boot are marked, not run.

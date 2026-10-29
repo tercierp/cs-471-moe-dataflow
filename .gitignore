@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# LaTeX build artifacts
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.synctex.gz
+*.toc
+proposal/*.pdf
+
+# SLURM output
+slurm-*.out
+*.err
+logs/*
+!logs/.gitkeep
+
+# Model weights and large profiles (kept on scratch)
+*.safetensors
+*.bin
+*.nsys-rep
+*.ncu-rep
+*.sqlite
+hf_cache/
+
+# Editors / OS
+.vscode/
+.DS_Store

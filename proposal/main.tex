@@ -1,0 +1,272 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+% The preceding line is only needed to identify funding in the first footnote. If that is unneeded, please comment it out.
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+\begin{document}
+
+\title{CS471 Project Proposal: Data-Movement and Communication Overheads of Kimi K3\\}
+
+\author{\IEEEauthorblockN{Paul Tercier}
+\IEEEauthorblockA{\textit{EPFL} \\
+Lausanne, Switzerland \\
+paul.tercier@epfl.ch}
+\and
+\IEEEauthorblockN{Saransh Chopra}
+\IEEEauthorblockA{\textit{EPFL} \\
+Lausanne, Switzerland \\
+saransh.chopra@epfl.ch}
+\and
+\IEEEauthorblockN{Simon Schranz}
+\IEEEauthorblockA{\textit{EPFL} \\
+Lausanne, Switzerland \\
+simon.schranz@epfl.ch}
+}
+
+\maketitle
+
+
+\section{Introduction}
+
+Large language models (LLMs) generate tokens autoregressively. Each generation step reads the model weights and the per-request cache from GPU high-bandwidth memory (HBM). Batching amortizes the weight reads across concurrent requests, but the arithmetic intensity stays below the GPU's compute-to-bandwidth ratio, so step time is dominated by \emph{data movement}. Models that exceed the memory of one GPU are partitioned across several, which exchange activations at every step over interconnects slower than HBM, and slower still across nodes; we refer to this as \emph{communication}. We measure both costs for Kimi K3~\cite{kimik3}, one of the largest open-weight LLMs, served on a multi-node GPU cluster.
+
+Many recent LLMs, including Kimi, adopt the Mixture-of-Experts (MoE) architecture. MoE is an ensemble method that applies divide and conquer, with neural networks as the experts. A gating network assigns each input a mixing proportion over the experts, such that each expert specializes in one part of the problem~\cite{springer}. In LLMs, an MoE layer replaces the feed-forward block with many experts and a router that sends each token to only a few of them, so the compute per token stays small while the parameter count grows. DeepSpeed-MoE~\cite{deepspeed} showed both sides of this trade-off. A 1.3B base model with 128 experts matched the quality of a 6.7B dense model at 5$\times$ lower training cost, but held 52B parameters, all of which inference has to keep in HBM.
+
+Kimi K3, released by Moonshot AI in July 2026~\cite{sglangk3}, is a natively multimodal MoE with 2.8T parameters and a 1M-token context window~\cite{vllmk3}. Its language model has 93 layers in a roughly 3:1 hybrid: 69 use Kimi Delta Attention (KDA), a linear-attention layer with a fixed-size recurrent state per request~\cite{kimilinear}, and 24 use Multi-head Latent Attention (MLA), which caches one compressed latent per token~\cite{deepseekv2}. After a dense first layer, each MoE layer routes every token to 16 of 896 experts and also runs 2 shared experts. Routed experts are stored in MXFP4 and everything else in BF16: a 1.56\,TB checkpoint~\cite{kimik3}. K3 thus takes the DeepSpeed-MoE trade-off to its extreme: each token uses under 2\% of the expert weights, yet all 2.8T parameters must stay in HBM. Instead of removing parameters, as DeepSpeed-MoE's PR-MoE architecture and Mixture-of-Students distillation do~\cite{deepspeed}, K3 shrinks their storage with 4-bit experts. The checkpoint still exceeds the memory of 16 of our 96\,GB GPUs, so it has to be split over several nodes, which is what makes its data movement and communication worth studying. With this project we aim to:
+\begin{itemize}
+\item measure how K3's prefill and decode time divides between compute, HBM traffic and intra- and inter-node communication on 32 GH200 GPUs of CSCS Alps;
+\item test whether the two phases are limited by different resources (H1);
+\item determine which parallel layout and node topology is fastest in each regime (H2).
+\end{itemize}
+
+\section{Background}
+
+\subsection{Prefill and decode}\label{sec:phases}
+Serving a request has two phases~\cite{splitwise,distserve}. In prefill, the model processes the prompt tokens in parallel, stores state for later steps (a per-token KV cache, or for K3's KDA layers a fixed-size state per request), and emits the first output token. In decode, it generates the remaining tokens one at a time, because each token depends on the previous one: every step processes one new token per request and reads that request's cache. The engine runs these steps as forward passes over the whole model; one pass can carry the decode tokens of many requests (the batch) together with chunks of new prompts~\cite{vllm,sarathi}, and we call the number of tokens in a pass its pass size. Users see two latencies: the time to first token (TTFT), set by queueing and prefill, and the time per output token (TPOT), set by the decode steps. Throughput is the total number of tokens generated per second across all requests.
+
+\subsection{Parallelism strategies}\label{sec:parallel}
+A model too large for one GPU is split across several, and the split decides which data moves between them.
+\begin{itemize}
+\item \textbf{Tensor parallelism (TP)}~\cite{megatron} slices every weight matrix across a group of GPUs. Each GPU computes part of every layer, and an all-reduce after the attention block and after the feed-forward block sums the partial results, so every GPU ends each block with the full output.
+\item \textbf{Pipeline parallelism (PP)} assigns consecutive layers to different groups of GPUs (stages) and hands activations from one stage to the next with a point-to-point transfer. It needs few synchronizations, but with too few requests to fill the pipeline only one stage works at a time.
+\item \textbf{Expert parallelism (EP)}~\cite{deepspeed} keeps each expert whole and spreads the experts across GPUs, so each GPU computes only for the tokens routed to its experts. If every GPU already holds every token, as when attention uses TP (TEP), the expert outputs are combined with all-reduces or all-gathers instead of all-to-alls~\cite{sglangep}.. If GPUs hold different tokens, each MoE layer needs two all-to-alls, one to dispatch tokens to their experts and one to combine the results~\cite{dsinsights,deepep}.
+\item \textbf{Data parallelism (DP)} runs independent copies of the model, or of its attention, each serving different requests; in vLLM the experts are then spread over all TP$\times$DP GPUs~\cite{vllmep}. Combined with EP (DEP), it requires the all-to-alls above.
+\item \textbf{Context parallelism}, such as decode context parallelism (DCP) or Helix~\cite{helix}, shards each request's cache across GPUs instead of replicating it.
+\end{itemize}
+We write TP$n$ for tensor parallelism over $n$ GPUs, TEP$n$ for TP$n$ with the experts spread over the same $n$ GPUs, and TP$n\times$PP$m$ for $m$ pipeline stages of $n$ GPUs each. For K3 on Hopper, vLLM supports TP, TEP and TP$\times$PP. It marks DEP unsupported and offers DCP only for a single-node profile that cannot hold K3 on 96\,GB GPUs~\cite{vllmk3}. We therefore do not consider DEP or context parallelism further.
+
+\section{Design Space}
+
+\subsection{State of the art}\label{sec:sota}
+\textbf{Serving engines.}
+vLLM~\cite{vllm} and SGLang~\cite{sglang} both shipped day-0 Kimi K3 support. vLLM's K3 recipe lists H100 and H200 as supported for the MXFP4 checkpoint, starts every H100 layout at 32 GPUs, and supports TP, TEP and TP$\times$PP on Hopper (Section~\ref{sec:parallel})~\cite{vllmk3}. The Hopper profile runs the MXFP4 experts with Marlin weight-only kernels and uses NCCL all-reduce (custom all-reduce disabled), with at most 5 concurrent requests, at most 32K tokens per request (prompt plus output) and at most 4096 tokens per forward pass. SGLang's K3 post benchmarks on Blackwell (GB300)~\cite{sglangk3}; its K3 cookbook lists one H100 recipe, TP32 with experts spread over the same 32 GPUs (i.e.\ TEP32), still under verification~\cite{sglangcb}.
+
+\textbf{Scheduling.}
+Chunked prefill caps the tokens per pass so that prefill chunks ride along with decodes~\cite{sarathi}. PD disaggregation removes prefill-decode interference but ships each request's state between GPU pools~\cite{splitwise,distserve,mooncake}. A disaggregated K3 needs a second copy of the 1.56\,TB weights, i.e.\ 16 nodes instead of 8, so we run prefill and decode on the same GPUs.
+
+\textbf{Expert load imbalance.}
+When experts are spread across GPUs, skewed routing makes the busiest GPU the straggler: GPUs holding unpopular experts can sit idle for up to 86\% of the time~\cite{harmoeny}.
+
+\textbf{Gap.}
+Hardware for disaggregated prefill and decode has been evaluated in simulation~\cite{spad}, and the compute, memory and network requirements of distributed LLM inference, including MoE, have been estimated analytically~\cite{bambhaniya}. Microbenchmarks characterize GH200 data movement~\cite{gh200data} and NCCL~\cite{ncclanalysis} in isolation. We measure where a 2.8T-parameter hybrid-attention MoE spends its time across multiple nodes, on real hardware.
+
+\subsection{Inference latency and data movement}
+\label{sec:latency}
+
+\textbf{Prefill.}
+A prefill pass of $T$ prompt tokens, from one or several requests, reuses each weight $T$ times. A kernel becomes compute-bound once it performs more FLOPs per byte read than the GPU's ridge point, about 250 for the H100 in a GH200 (990 BF16 TFLOP/s over 4\,TB/s of HBM)~\cite{roofline,gh200ds}. A dense BF16 weight (2 bytes) does 2 FLOPs per token, so dense layers cross the ridge near $T\approx250$. A routed expert sees on average only $16/896=1/56$ of the tokens and stores 4.25-bit MXFP4 weights (0.53 bytes)~\cite{kimik3}, so it performs $2\cdot(T/56)/0.53\approx T/15$ FLOPs per byte: it reuses each weight 56 times less than a dense layer but reads 3.8 times fewer bytes per weight. It therefore crosses the ridge only near $T\approx15\times247.5\approx3.7$K, roughly the 4096-token pass of the Hopper profile~\cite{vllmk3}; our pass-size sweep (512 to 8K tokens) brackets this point.
+
+\textbf{Decode.}
+Each decode step moves the weights from HBM to on-chip SRAM once and uses them for only one new token from each request in the batch, since a request's next token depends on its previous one. Non-expert weights are read at every step and experts only when some request routes to them, so a larger batch shares these reads and lowers the bytes moved per token~\cite{roofline}. Under TP every GPU reads an equal slice of every activated expert; under TEP experts stay whole, so each layer waits for the GPU holding the most activated experts, an imbalance that fades as the batch grows and nearly every expert is read.   With a batch of $B$ requests each dense weight is used $B$ times and each expert about $B/56$ times, so even at our largest batch ($B=128$) dense weights reach only half the ridge point and experts stay below 10 FLOPs per byte: decode is memory-bound; at small batches, synchronization adds idle time on top (below).
+
+\textbf{Communication per step.}
+Under TP, each Transformer layer needs all-reduces after attention and after the feed-forward block~\cite{megatron}; TEP adds no communication of its own, because every GPU holds every token~\cite{sglangep}. Decode all-reduces carry the hidden states of only the batch's tokens and are latency-bound, whereas prefill all-reduces grow with the pass size and become bandwidth-bound~\cite{ncclanalysis}. TP4$\times$PP8 keeps its all-reduces inside a node and adds one point-to-point transfer per stage boundary. The number of collectives and kernel launches does not shrink with the batch, so their fixed latency weighs most at small batches.
+
+\subsection{Hypotheses and tests}
+\textbf{H1: Prefill and decode are limited by different resources.}
+Prefill passes become compute-bound as they grow, dense kernels near 250 tokens and routed-expert kernels only near 3.7K, whereas decode stays memory-bound at every batch we test and at small batches also waits on its all-reduces (Section~\ref{sec:latency}). Sharing GPUs between the phases is also costly in K3. Chunked prefill is cheap in dense models because the decode step already reads every weight and the chunk's tokens reuse them~\cite{sarathi}. In MoE models, however, decode latency grows with the number of distinct experts a step activates, and this number grows quickly with the number of tokens in the step~\cite{lynx,oea}. A single-request decode step in K3 activates only the 16 of 896 experts per layer that its token selects, so a prefill chunk that joins it can multiply the expert bytes the step reads.
+
+\emph{Test:} We sweep the pass size and the batch size, classify the dense and expert kernels as compute- or memory-bound, and measure the HBM bandwidth that decode attains. We also add a short prompt to a small decode batch and compare the experts read and the latency of the step that carries it with those of decode-only steps.
+
+\emph{Falsified if} expert kernels are compute-bound already at 512-token passes, batch-1 decode attains more than half of peak HBM bandwidth, or a short prompt barely changes the experts read or the decode step latency.
+
+\emph{If true}, the phases need different remedies: prefill needs passes of several thousand tokens, decode needs fewer bytes and collectives per step rather than more compute, and prefill chunks should not join small decode batches, or the phases should be disaggregated.
+
+\emph{If false}, the corresponding remedy is unnecessary: prefill gains little from larger passes, decode gains from fewer bytes alone, or prefill and decode can share GPUs with chunked prefill, as in dense models.
+
+\textbf{H2: No single layout is fastest everywhere; the best of TP, TEP and TP$\times$PP depends on the phase, the batch or pass size and the context length.}
+In decode, TP4$\times$PP8 avoids cross-node all-reduces, but a pipeline pays off only with several requests in flight~\cite{sglangcb}. TP cannot split MLA's single latent per token, so every GPU of a TP group holds a full copy of the MLA cache~\cite{sglangk3}, and a wider TP group holds fewer tokens in the same memory~\cite{sglangcb}; long contexts therefore limit the batch of TP32 and TEP32 first. In prefill, the all-reduces of TP32 and TEP32 cross nodes, where each GPU has one 200\,Gb/s Slingshot port but 18 NVLink links of 25\,GB/s each within its node~\cite{gh200data}, whereas TP4$\times$PP8 crosses nodes only at stage boundaries. On GB200, with 8K-token prompts and 32 concurrent requests, SGLang measured K3 prefill with deep PP at 1.9 times the per-GPU throughput of TEP16, whereas TEP16 led below about 8 concurrent requests~\cite{sglangcb}. At 16$\times$2, a TP4 group spans two nodes, so the all-reduces of TP4$\times$PP8 leave NVLink and it should slow down most, while TP2$\times$PP16 keeps TP inside a node at the cost of a deeper pipeline.
+
+\emph{Test:} We measure TTFT and TPOT of each layout over the feasible (batch, context) grid on both topologies, with random tokens and real prompts (Table~\ref{tab:matrix}).
+
+\emph{Falsified if} a single layout gives both the lowest TTFT and the lowest TPOT at every tested point.
+
+\emph{If true}, the layout should follow the workload: we report the fastest layout in each (phase, batch, context) region and where the crossovers lie, and with enough nodes, PD disaggregation could serve each phase with its best layout.
+
+\emph{If false}, one layout suffices for K3 on GH200, and the time breakdown of Eq.~\eqref{eq:step} shows which cost it avoids.
+
+\section{Methodology}
+
+Our work characterizes the system instead of optimizing the system. We do not suggest any new kernel, scheduler, or even hardware.
+
+\subsection{Scope}
+We serve K3 with vLLM, whose recipe covers our three layouts on Hopper. K3's 1.56\,TB checkpoint exceeds the 1.54\,TB of HBM on 16 GPUs, so we deploy it on 8 Alps nodes with 4 GPUs each (32 GPUs), as the recipe does for H100. Our sweeps exceed the limits of the Hopper profile (5 concurrent requests, 4096 tokens per pass, 32K tokens per request), so we raise them as far as the memory left after the weights allows. We then sweep batch size, input length, output length and prefill pass size, compare three layouts, and compare two node topologies at a fixed 32 GPUs.
+
+None of the K3 layouts supported on Hopper uses all-to-all, so it does not affect our measurements. The layouts differ only in how the model is mapped onto the hardware: the computation is mathematically the same, but kernels, MoE backends and the order of reductions can differ between layouts and change floating-point rounding. Like other serving studies~\cite{distserve,splitwise}, we therefore compare the layouts by latency and throughput, not accuracy.
+
+% Nevertheless, we do verify a small set of GSM8K~\cite{gsm8k} problems for each deployment, since an error-prone kernel can be very fast and produce erroneous results, and erroneous results alter routing of experts and thus influence the results of the TEP experiments.
+
+\subsection{Experimental Setup}
+We use the free three-month CSCS Swiss Academia trial on Alps, which covers our three users with 250 hybrid (GH200) node-hours, 500 multi-core (AMD EPYC 7742) node-hours and 1\,TB of online storage, and accounts for whole nodes~\cite{cscs2go}. CSCS's inference service does not offer K3 (its only Kimi model is Kimi-K2.7-Code), and an API exposes neither the layout nor the profilers, so we deploy the models ourselves with SLURM, possibly through the Swiss AI Model Launch tool, which brings up vLLM or SGLang as SLURM jobs~\cite{sml}. Every compute node is equipped with four GH200 chips, each with a Grace CPU and an H100 GPU with 96\,GB of HBM3, with intra-node communication using NVLink and inter-node communication with Slingshot, one NIC per GPU~\cite{cscsalps}. In total, eight compute nodes provide 32 GPUs and 3.1\,TB HBM, where the 16$\times$2 node configuration uses half of each node. Since 1\,TB online storage (provided by CSCS) is not enough for K3's 1.56\,TB checkpoint file, all weight checkpoints are stored on scratch storage, where each user gets 150\,TB storage space and files unused for 30 days are deleted~\cite{cscsfs}, while online storage is used for storing configurations and results.
+
+\subsection{Evaluation}
+\subsubsection{Performance Model and Metrics}
+We factor the latency of an inference step (prefill pass or decoding iteration) as follows:
+\begin{equation}
+    t_{\text{step}} = t_{\text{comp}} + t_{\text{HBM}} + t_{\text{intra}}
+        + t_{\text{inter}} + t_{\text{CPU}}
+    \label{eq:step}
+\end{equation}
+where $t_{\text{comp}}$ is time in compute-bound kernels, $t_{\text{HBM}}$ time in HBM-bandwidth-bound kernels, $t_{\text{intra}}$ and $t_{\text{inter}}$ communication over NVLink and Slingshot, and $t_{\text{CPU}}$ kernel launch and queueing on the Grace CPU, whose gaps are exposed at small batches. Kernels are classified once per kernel family, on one layer. Overlap between components is reported separately, so Eq.~\eqref{eq:step} is an upper bound. H1 concerns $t_{\text{comp}}$ versus $t_{\text{HBM}}$ in each phase and the share of peak HBM bandwidth that decode achieves, H2 concerns $t_{\text{intra}}$ and $t_{\text{inter}}$, and the expert-read imbalance within $t_{\text{HBM}}$, across layouts and topologies. We report time to first token (TTFT), time per output token (TPOT) and aggregate throughput. Prefill is isolated with output length 1, decode time is (end-to-end $-$ TTFT)$/($output length $-1)$.
+
+\subsubsection{Measurement Protocol}
+Controlled sweeps use fixed-batch offline runs, because the batch is then exactly what we set. The co-location test (H1) uses the serving path: we add a short prompt (e.g.\ 256 tokens) to a running decode batch of 1 or 8 requests and compare the latency of the decode step that carries it with that of the preceding decode-only steps, and a separate run records the experts each token is routed to. Each of the configurations begins with warm-up queries, followed by iterations to account for variance. Throughput, TTFT and TPOT are measured in the unprofiled runs, whereas Nsight Systems~\cite{nsight}, which also samples HBM bandwidth, is used for profiling just a subset of the runs because profiling affects the measurement of timing. Nsight Compute profiles only the compute kernels of a single layer, since its kernel replay can hang on collectives; communication is characterized separately with \texttt{nccl-tests}~\cite{ncclTests}. The prompts and seeds used in each of the runs are kept constant.
+
+\subsubsection{Benchmarks}
+Synthetic requests have fixed input and output sizes (the end-of-sequence token is ignored); hence, the variables are independent of each other. K3 routes each token by its content, and random tokens leave 20--30\% of the experts inactive in some layers~\cite{speedbench}, which changes both the experts read per step and TEP's busiest GPU. We therefore rerun each layout with real prompts from SPEED-Bench~\cite{speedbench}, truncated to the input lengths of Table~\ref{tab:matrix}: its qualitative split covers 11 domains, including coding, mathematics and roleplay, and its throughput split provides prompts of 1K to 32K tokens. The configurations are listed in Table~\ref{tab:matrix}. A layout or topology change needs a server restart that re-reads the 1.56\,TB checkpoint, so we run all sweeps of one layout within one allocation. Since the complete set of products is prohibitively expensive, we first conduct a smaller sweep (only one topology, all layouts, sweep's extreme values) and tune only those that give different results. The configurations that cannot fit into memory (batch size $\times$ context beyond the cache pool measured at boot) are marked as such.
+
+\begin{table}[H]
+\centering
+\caption{Configuration matrix (32 GPUs)}
+\label{tab:matrix}
+\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+Dimension & Values \\
+\midrule
+Topology & 8 nodes $\times$ 4 GPUs; 16 nodes $\times$ 2 \\
+Layout & TP32; TEP32; TP4$\times$PP8 \\
+ & (plus TP2$\times$PP16 on 16$\times$2) \\
+Batch size & 1, 8, 32, 128 \\
+Input length & 512, 4K, 32K \\
+Output length & 128, 1K \\
+Pass size (H1) & 512, 2K, 4K, 8K tokens \\
+Input text & random tokens; real prompts \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Milestones}
+
+\begin{enumerate}
+\item \textbf{Oct.\ 14-20.} Allocation: request the trial, confirm the
+vCluster and maximum nodes per job, start staging the weights on scratch.
+\item \textbf{Oct.\ 14-27.} Environment: aarch64 serving image, SLURM launch
+scripts (or SML).
+\item \textbf{Oct.\ 21-27.} Communication baseline: \texttt{nccl-tests}
+all-reduce and send/receive over 8\,KB--128\,MB at 4, 8, 16 and 32
+GPUs, inside a node and across nodes; per-layout step-time predictions from these numbers (5 node-hours).
+\item \textbf{Oct.\ 28-Nov.\ 11.} Kimi K3 bring-up: serving, profiling and
+router logging, first TTFT/TPOT baseline, cache pool size
+and HBM bandwidth (45 node-hours). If K3 does not serve by Nov.\ 6, we switch
+to GLM-5.3.
+\item \textbf{Nov.\ 12.} Status report: milestones 1--4, communication
+baseline and predictions.
+\item \textbf{Nov.\ 12-25.} Layout sweep on 8$\times$4 (H1, H2), including
+real prompts versus random tokens (100 node-hours).
+\item \textbf{Nov.\ 26-Dec.\ 2.} Topology 16$\times$2 (H2, 64 node-hours).
+\item \textbf{Dec.\ 3-10.} Analysis and poster (deadline Dec.\ 10, session
+Dec.\ 17).
+\item \textbf{Dec.\ 11-20.} Final report (deadline Dec.\ 20).
+\end{enumerate}
+
+A rough plan for the 250 node-hours: 5 for the communication baseline, 45 for K3 bring-up, 100 for the 8$\times$4 layout sweep, 64 for 16$\times$2 (about 4\,h), and about 35 in reserve. If K3 cannot run on our allocation (the recipe has verified H200, not GH200), we fall back to GLM-5.3 (743B total, 39B active, at least 893\,GB, i.e.\ 3 nodes), which shares K3's hybrid KDA and MLA design~\cite{vllmglm}, H1 and H2 still apply, but the topology comparison becomes less informative with fewer nodes.
+
+\begin{thebibliography}{00}
+\bibitem{kimik3} Moonshot AI, ``Kimi-K3: Model card and configuration,'' Hugging Face, 2026, accessed Oct. 10, 2026. [Online]. Available: \url{https://huggingface.co/moonshotai/Kimi-K3}
+
+\bibitem{springer} S. Masoudnia and R. Ebrahimpour, ``Mixture of experts: A literature survey,'' \textit{Artif. Intell. Rev.}, vol. 42, pp. 275--293, 2014, doi: 10.1007/s10462-012-9338-y.
+
+\bibitem{deepspeed} S. Rajbhandari, C. Li, Z. Yao, M. Zhang, R. Y. Aminabadi, A. A. Awan, J. Rasley, and Y. He, ``DeepSpeed-MoE: Advancing mixture-of-experts inference and training to power next-generation AI scale,'' in \textit{Proc. 39th Int. Conf. Machine Learning (ICML)}, PMLR vol. 162, 2022, pp. 18332--18346.
+
+\bibitem{sglangk3} SGLang Team, ``SGLang and Miles add day-0 support for Kimi K3,'' LMSYS Org blog, Jul. 27, 2026. [Online]. Available: \url{https://www.lmsys.org/blog/2026-07-27-kimi-k3-day0-support/}
+
+\bibitem{vllmk3} vLLM Project, ``Kimi-K3 recipe,'' recipes.vllm.ai, source \texttt{models/moonshotai/Kimi-K3.yaml} (updated Sep. 25, 2026), accessed Oct. 11, 2026. [Online]. Available: \url{https://github.com/vllm-project/recipes}
+
+\bibitem{kimilinear} Kimi Team, ``Kimi Linear: An expressive, efficient attention architecture,'' arXiv:2510.26692, 2025.
+
+\bibitem{deepseekv2} DeepSeek-AI, ``DeepSeek-V2: A strong, economical, and efficient mixture-of-experts language model,'' arXiv:2405.04434, 2024.
+
+\bibitem{splitwise} P. Patel, E. Choukse, C. Zhang, A. Shah, \'{I}. Goiri, S. Maleki, and R. Bianchini, ``Splitwise: Efficient generative LLM inference using phase splitting,'' in \textit{Proc. 51st ACM/IEEE Int. Symp. Computer Architecture (ISCA)}, 2024, pp. 118--132.
+
+\bibitem{distserve} Y. Zhong, S. Liu, J. Chen, J. Hu, Y. Zhu, X. Liu, X. Jin, and H. Zhang, ``DistServe: Disaggregating prefill and decoding for goodput-optimized large language model serving,'' in \textit{Proc. 18th USENIX Symp. Operating Systems Design and Implementation (OSDI)}, 2024, pp. 193--210.
+
+\bibitem{vllm} W. Kwon, Z. Li, S. Zhuang, Y. Sheng, L. Zheng, C. H. Yu, J. E. Gonzalez, H. Zhang, and I. Stoica, ``Efficient memory management for large language model serving with PagedAttention,'' in \textit{Proc. 29th ACM Symp. Operating Systems Principles (SOSP)}, 2023, pp. 611--626.
+
+\bibitem{sarathi} A. Agrawal, N. Kedia, A. Panwar, J. Mohan, N. Kwatra, B. S. Gulavani, A. Tumanov, and R. Ramjee, ``Taming throughput-latency tradeoff in LLM inference with Sarathi-Serve,'' in \textit{Proc. 18th USENIX Symp. Operating Systems Design and Implementation (OSDI)}, 2024.
+
+\bibitem{megatron} M. Shoeybi, M. Patwary, R. Puri, P. LeGresley, J. Casper, and B. Catanzaro, ``Megatron-LM: Training multi-billion parameter language models using model parallelism,'' arXiv:1909.08053, 2019.
+
+\bibitem{sglangep} SGLang Project, ``Expert parallelism,'' SGLang documentation, accessed Oct. 13, 2026. [Online]. Available: \url{https://docs.sglang.io/docs/advanced_features/expert_parallelism}
+
+\bibitem{dsinsights} C. Zhao, C. Deng, C. Ruan, D. Dai, H. Gao, J. Li, L. Zhang, P. Huang, S. Zhou, S. Ma, W. Liang, Y. He, Y. Wang, Y. Liu, and Y. X. Wei, ``Insights into DeepSeek-V3: Scaling challenges and reflections on hardware for AI architectures,'' in \textit{Proc. 52nd Int. Symp. Computer Architecture (ISCA), Industry Track}, 2025.
+
+\bibitem{deepep} DeepSeek-AI, ``DeepEP: An efficient expert-parallel communication library,'' GitHub, accessed Oct. 10, 2026. [Online]. Available: \url{https://github.com/deepseek-ai/DeepEP}
+
+\bibitem{vllmep} vLLM Project, ``Expert parallel deployment,'' vLLM documentation, accessed Oct. 10, 2026. [Online]. Available: \url{https://docs.vllm.ai/en/latest/serving/expert_parallel_deployment/}
+
+\bibitem{helix} N. Bhatia, A. More, R. Borkar, T. Mitra, R. Matas, R. Zhao, M. Golub, D. Mudigere, B. Pharris, and B. D. Rouhani, ``Helix parallelism: Rethinking sharding strategies for interactive multi-million-token LLM decoding,'' arXiv:2507.07120, 2025.
+
+\bibitem{sglang} L. Zheng, L. Yin, Z. Xie, C. Sun, J. Huang, C. H. Yu, S. Cao, C. Kozyrakis, I. Stoica, J. E. Gonzalez, C. Barrett, and Y. Sheng, ``SGLang: Efficient execution of structured language model programs,'' in \textit{Advances in Neural Information Processing Systems (NeurIPS)}, 2024.
+
+\bibitem{sglangcb} SGLang Project, ``Kimi-K3,'' SGLang cookbook, accessed Oct. 13, 2026. [Online]. Available: \url{https://docs.sglang.io/cookbook/autoregressive/Moonshotai/Kimi-K3}
+
+\bibitem{mooncake} R. Qin, Z. Li, W. He, M. Zhang, Y. Wu, W. Zheng, and X. Xu, ``Mooncake: A KVCache-centric disaggregated architecture for LLM serving,'' arXiv:2407.00079, 2024.
+
+\bibitem{harmoeny} Z. Doucet, R. Sharma, M. de Vos, R. Pires, A.-M. Kermarrec, and O. Balmau, ``HarMoEny: Efficient multi-GPU inference of MoE models,'' arXiv:2506.12417, 2025.
+
+\bibitem{spad} H. Zhang, P. Patel, A. Ning, and D. Wentzlaff, ``SPAD: Specialized prefill and decode hardware for disaggregated LLM inference,'' arXiv:2510.08544, 2025.
+
+\bibitem{bambhaniya} A. Bambhaniya, R. Raj, G. Jeong, S. Kundu, S. Srinivasan, S. Subramanian, M. Elavazhagan, M. Kumar, and T. Krishna, ``Demystifying AI platform design for distributed inference of next-generation LLM models,'' arXiv:2406.01698, 2024.
+
+\bibitem{gh200data} M. Khalilov, L. Fusco, G. Chukkapalli, T. Schulthess, M. Chrapek, and T. Hoefler, ``Understanding data movement in tightly coupled heterogeneous systems: A case study with the Grace Hopper superchip,'' arXiv:2408.11556, 2024.
+
+\bibitem{lynx} V. Gupta, J. H. Ju, K. Sinha, A. Gavrilovska, and A. P. Iyer, ``Lynx: Enabling efficient MoE inference through dynamic batch-aware expert selection,'' arXiv:2411.08982, 2024.
+
+\bibitem{oea} C.-A. Oncescu, Q. Wu, W. T. Chung, R. Wu, B. Gopal, J. Wang, T. Dao, and B. Athiwaratkun, ``Opportunistic expert activation: Batch-aware expert routing for faster decode without retraining,'' arXiv:2511.02237, 2025.
+
+\bibitem{ncclanalysis} Z. Hu, S. Shen, T. Bonato, S. Jeaugey, C. Alexander, E. Spada, J. Dinan, J. Hammond, and T. Hoefler, ``Demystifying NCCL: An in-depth analysis of GPU communication protocols and algorithms,'' arXiv:2507.04786, 2025.
+
+\bibitem{roofline} S. Williams, A. Waterman, and D. Patterson, ``Roofline: An insightful visual performance model for multicore architectures,'' \textit{Commun. ACM}, vol. 52, no. 4, pp. 65--76, 2009.
+
+\bibitem{gh200ds} NVIDIA, ``NVIDIA GH200 Grace Hopper Superchip,'' datasheet, Aug. 2023.
+
+\bibitem{cscs2go} CSCS, ``Swiss Academia offering,'' CSCS 2go, accessed Oct. 11, 2026. [Online]. Available: \url{https://2go.cscs.ch/offering/swiss_academia/}
+
+\bibitem{sml} Swiss AI, ``Swiss AI Model Launch (SML): A CLI for launching LLMs on HPC clusters via SLURM or FirecREST,'' accessed Oct. 11, 2026. [Online]. Available: \url{https://swiss-ai.github.io/model-launch/}
+
+\bibitem{cscsalps} CSCS, ``Alps hardware,'' CSCS documentation, accessed Oct. 10, 2026. [Online]. Available: \url{https://docs.cscs.ch/alps/hardware/}
+
+\bibitem{cscsfs} CSCS, ``Alps file systems,'' CSCS documentation, accessed Oct. 11, 2026. [Online]. Available: \url{https://docs.cscs.ch/storage/filesystems/}
+
+\bibitem{nsight} NVIDIA, ``Nsight Systems and Nsight Compute documentation,'' accessed Oct. 10, 2026. [Online]. Available: \url{https://docs.nvidia.com/nsight-systems/}
+
+\bibitem{ncclTests} NVIDIA, ``nccl-tests: Performance and correctness tests for NCCL,'' GitHub, accessed Oct. 10, 2026. [Online]. Available: \url{https://github.com/NVIDIA/nccl-tests}
+
+\bibitem{speedbench} T. Abramovich, M. Ashkenazi, I. Putterman, B. Chislett, T. Mitra, B. D. Rouhani, R. Zilberstein, and Y. Geifman, ``SPEED-Bench: A unified and diverse benchmark for speculative decoding,'' in \textit{Proc. 43rd Int. Conf. Machine Learning (ICML)}, PMLR vol. 306, 2026, arXiv:2604.09557.
+
+\bibitem{vllmglm} vLLM Project, ``GLM-5.3-Flash and GLM-5.3 recipes,'' source \texttt{models/zai-org/GLM-5.3-Flash.yaml} and \texttt{GLM-5.3.yaml}, accessed Oct. 11, 2026. [Online]. Available: \url{https://github.com/vllm-project/recipes}
+
+\end{thebibliography}
+
+\end{document}
