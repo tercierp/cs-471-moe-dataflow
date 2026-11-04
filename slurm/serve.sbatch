@@ -43,8 +43,15 @@ export SERVE_ARGS="$MODEL --revision $MODEL_REVISION $PAR \
     --no-enable-prefix-caching \
     --no-enable-flashinfer-autotune \
     --limit-mm-per-prompt {\"image\":0,\"video\":0} \
+    --compilation-config {\"pass_config\":{\"fuse_allreduce_rms\":false}} \
     --port $PORT"
 
+# Kuma nodes talk over InfiniBand, not NVLink. FlashInfer all-reduce auto-selects
+# its multi-node NVLink backend, so use NCCL. The symmetric memory rendezvous
+# deadlocks across nodes: ranks 3 and 7 pass it, the rest block until the 30 min
+# Gloo timeout kills startup.
+export VLLM_ALLREDUCE_USE_FLASHINFER=0
+export VLLM_ALLREDUCE_USE_SYMM_MEM=0
 export VLLM_ENGINE_READY_TIMEOUT_S=3600
 export HF_HUB_OFFLINE=1
 export NCCL_DEBUG=${NCCL_DEBUG:-INFO}
