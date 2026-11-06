@@ -1,0 +1,44 @@
+# nccl-tests version 2.21.1 (afd59ab) nccl-headers=23007 nccl-library=23007
+# Collective test starting: reduce_scatter_perf
+# nThread 1 nGpus 1 minBytes 8 maxBytes 134217728 step: 2(factor) warmup iters: 20 iters: 100 agg iters: 1 validation: 1 graph: 0 unalign: 0
+#
+# Using devices
+#  Rank  0 Group  0 Pid 4069490 on      kh006 device  0 [0000:03:00] NVIDIA H100
+#  Rank  1 Group  0 Pid 4069491 on      kh006 device  1 [0000:04:00] NVIDIA H100
+#  Rank  2 Group  0 Pid 4069492 on      kh006 device  2 [0000:e3:00] NVIDIA H100
+#  Rank  3 Group  0 Pid 4069493 on      kh006 device  3 [0000:e4:00] NVIDIA H100
+#
+#                                                              out-of-place                       in-place
+#       size         count      type   redop    root     time   algbw   busbw  #wrong     time   algbw   busbw  #wrong
+#        (B)    (elements)                               (us)  (GB/s)  (GB/s)             (us)  (GB/s)  (GB/s)        
+           0             0  bfloat16     sum      -1     0.11    0.00    0.00       0     0.11    0.00    0.00       0
+           0             0  bfloat16     sum      -1     0.11    0.00    0.00       0     0.11    0.00    0.00       0
+           0             0  bfloat16     sum      -1     0.11    0.00    0.00       0     0.11    0.00    0.00       0
+          64             8  bfloat16     sum      -1     7.45    0.01    0.01       0     7.56    0.01    0.01       0
+         128            16  bfloat16     sum      -1     7.65    0.02    0.01       0     8.87    0.01    0.01       0
+         256            32  bfloat16     sum      -1     7.72    0.03    0.02       0     7.69    0.03    0.02       0
+         512            64  bfloat16     sum      -1     7.78    0.07    0.05       0     7.72    0.07    0.05       0
+        1024           128  bfloat16     sum      -1     8.55    0.12    0.09       0     7.72    0.13    0.10       0
+        2048           256  bfloat16     sum      -1     7.82    0.26    0.20       0     7.74    0.26    0.20       0
+        4096           512  bfloat16     sum      -1     7.93    0.52    0.39       0     7.86    0.52    0.39       0
+        8192          1024  bfloat16     sum      -1     8.12    1.01    0.76       0     8.06    1.02    0.76       0
+       16384          2048  bfloat16     sum      -1     8.59    1.91    1.43       0     8.48    1.93    1.45       0
+       32768          4096  bfloat16     sum      -1     8.73    3.75    2.82       0     8.64    3.79    2.85       0
+       65536          8192  bfloat16     sum      -1     8.84    7.41    5.56       0     8.77    7.47    5.60       0
+      131072         16384  bfloat16     sum      -1     9.20   14.24   10.68       0     9.16   14.31   10.73       0
+      262144         32768  bfloat16     sum      -1     9.42   27.84   20.88       0     9.35   28.04   21.03       0
+      524288         65536  bfloat16     sum      -1    11.40   46.00   34.50       0    11.38   46.08   34.56       0
+     1048576        131072  bfloat16     sum      -1    13.81   75.95   56.96       0    13.74   76.29   57.22       0
+     2097152        262144  bfloat16     sum      -1    20.42  102.71   77.03       0    20.18  103.94   77.95       0
+     4194304        524288  bfloat16     sum      -1    39.41  106.42   79.81       0    39.60  105.93   79.45       0
+     8388608       1048576  bfloat16     sum      -1    43.62  192.31  144.23       0    43.67  192.09  144.06       0
+    16777216       2097152  bfloat16     sum      -1    63.97  262.27  196.70       0    63.37  264.76  198.57       0
+    33554432       4194304  bfloat16     sum      -1   109.24  307.16  230.37       0   107.50  312.13  234.10       0
+    67108864       8388608  bfloat16     sum      -1   202.89  330.77  248.07       0   200.25  335.12  251.34       0
+   134217728      16777216  bfloat16     sum      -1   371.10  361.68  271.26       0   369.62  363.12  272.34       0
+# Out of bounds values : 0 OK
+# Avg bus bandwidth    : 55.4927 
+#
+# Collective test concluded: reduce_scatter_perf
+#
+

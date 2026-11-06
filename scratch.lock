@@ -8,3 +8,5 @@ MODEL_REVISION=46a050bec13002ad29ee795c16e61cf4fa3c4a9c        # HF commit, 2026
 # image, and forward compatibility is unsupported on the R560 branch (error 803).
 VLLM_IMAGE_DIGEST=sha256:f8649f17426cb41a522d9de76ff40b173b9b92c0057fa4c68e2fcb194e444c63  # vllm/vllm-openai:glm53-flash-x86_64-cu129 on 2026-10-29
 HF_HUB_VERSION=1.8.0                                            # hf CLI used for download and verify
+NCCL_TESTS_VERSION=v2.21.1                                      # built against the image's NCCL
+NVHPC_MODULE=nvhpc/24.7-mpi                                     # Kuma module: nvcc, MPI, nsys, ncu

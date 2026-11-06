@@ -1,0 +1,44 @@
+# nccl-tests version 2.21.1 (afd59ab) nccl-headers=23007 nccl-library=23007
+# Collective test starting: all_reduce_perf
+# nThread 1 nGpus 1 minBytes 8 maxBytes 134217728 step: 2(factor) warmup iters: 20 iters: 100 agg iters: 1 validation: 1 graph: 0 unalign: 0
+#
+# Using devices
+#  Rank  0 Group  0 Pid 1368265 on      kh043 device  0 [0000:03:00] NVIDIA H100
+#  Rank  1 Group  0 Pid 1368266 on      kh043 device  1 [0000:04:00] NVIDIA H100
+#  Rank  2 Group  0 Pid 1368267 on      kh043 device  2 [0000:e3:00] NVIDIA H100
+#  Rank  3 Group  0 Pid 1368268 on      kh043 device  3 [0000:e4:00] NVIDIA H100
+#
+#                                                              out-of-place                       in-place
+#       size         count      type   redop    root     time   algbw   busbw  #wrong     time   algbw   busbw  #wrong
+#        (B)    (elements)                               (us)  (GB/s)  (GB/s)             (us)  (GB/s)  (GB/s)        
+           8             4  bfloat16     sum      -1     8.36    0.00    0.00       0     8.39    0.00    0.00       0
+          16             8  bfloat16     sum      -1     8.41    0.00    0.00       0     8.45    0.00    0.00       0
+          32            16  bfloat16     sum      -1     8.80    0.00    0.01       0     8.75    0.00    0.01       0
+          64            32  bfloat16     sum      -1     9.46    0.01    0.01       0     9.35    0.01    0.01       0
+         128            64  bfloat16     sum      -1     9.59    0.01    0.02       0     9.34    0.01    0.02       0
+         256           128  bfloat16     sum      -1     9.78    0.03    0.04       0     9.38    0.03    0.04       0
+         512           256  bfloat16     sum      -1     9.84    0.05    0.08       0     9.45    0.05    0.08       0
+        1024           512  bfloat16     sum      -1     9.87    0.10    0.16       0     9.50    0.11    0.16       0
+        2048          1024  bfloat16     sum      -1     9.94    0.21    0.31       0     9.53    0.21    0.32       0
+        4096          2048  bfloat16     sum      -1    10.07    0.41    0.61       0     9.67    0.42    0.64       0
+        8192          4096  bfloat16     sum      -1    10.44    0.78    1.18       0     9.98    0.82    1.23       0
+       16384          8192  bfloat16     sum      -1    11.39    1.44    2.16       0    10.95    1.50    2.24       0
+       32768         16384  bfloat16     sum      -1    11.56    2.84    4.25       0    11.08    2.96    4.43       0
+       65536         32768  bfloat16     sum      -1    11.68    5.61    8.42       0    11.24    5.83    8.75       0
+      131072         65536  bfloat16     sum      -1    12.10   10.83   16.24       0    11.62   11.28   16.92       0
+      262144        131072  bfloat16     sum      -1    12.29   21.33   31.99       0    12.03   21.79   32.68       0
+      524288        262144  bfloat16     sum      -1    16.32   32.12   48.18       0    16.19   32.38   48.57       0
+     1048576        524288  bfloat16     sum      -1    21.38   49.04   73.56       0    20.69   50.68   76.02       0
+     2097152       1048576  bfloat16     sum      -1    32.61   64.31   96.47       0    32.14   65.25   97.87       0
+     4194304       2097152  bfloat16     sum      -1    44.28   94.72  142.08       0    43.63   96.12  144.19       0
+     8388608       4194304  bfloat16     sum      -1    64.68  129.69  194.54       0    63.68  131.72  197.59       0
+    16777216       8388608  bfloat16     sum      -1   103.68  161.81  242.72       0   101.06  166.01  249.01       0
+    33554432      16777216  bfloat16     sum      -1   179.29  187.15  280.72       0   178.83  187.64  281.45       0
+    67108864      33554432  bfloat16     sum      -1   336.85  199.22  298.84       0   338.02  198.53  297.80       0
+   134217728      67108864  bfloat16     sum      -1   633.83  211.76  317.63       0   633.85  211.75  317.62       0
+# Out of bounds values : 0 OK
+# Avg bus bandwidth    : 70.7576 
+#
+# Collective test concluded: all_reduce_perf
+#
+

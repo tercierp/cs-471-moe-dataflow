@@ -1,0 +1,48 @@
+# nccl-tests version 2.21.1 (afd59ab) nccl-headers=23007 nccl-library=23007
+# Collective test starting: sendrecv_perf
+# nThread 1 nGpus 1 minBytes 8 maxBytes 134217728 step: 2(factor) warmup iters: 20 iters: 100 agg iters: 1 validation: 1 graph: 0 unalign: 0
+#
+# Using devices
+#  Rank  0 Group  0 Pid 3323077 on      kh023 device  0 [0000:e3:00] NVIDIA H100
+#  Rank  1 Group  0 Pid 3323078 on      kh023 device  1 [0000:e4:00] NVIDIA H100
+#  Rank  2 Group  0 Pid 176049 on      kh024 device  0 [0000:03:00] NVIDIA H100
+#  Rank  3 Group  0 Pid 176050 on      kh024 device  1 [0000:e3:00] NVIDIA H100
+#  Rank  4 Group  0 Pid 1786275 on      kh026 device  0 [0000:03:00] NVIDIA H100
+#  Rank  5 Group  0 Pid 1786276 on      kh026 device  1 [0000:04:00] NVIDIA H100
+#  Rank  6 Group  0 Pid 3301189 on      kh028 device  0 [0000:03:00] NVIDIA H100
+#  Rank  7 Group  0 Pid 3301190 on      kh028 device  1 [0000:04:00] NVIDIA H100
+#
+#                                                              out-of-place                       in-place
+#       size         count      type   redop    root     time   algbw   busbw  #wrong     time   algbw   busbw  #wrong
+#        (B)    (elements)                               (us)  (GB/s)  (GB/s)             (us)  (GB/s)  (GB/s)        
+           8             2     float     sum      -1    15.73    0.00    0.00       0    16.07    0.00    0.00    N/A
+          16             4     float     sum      -1    15.57    0.00    0.00       0    15.60    0.00    0.00    N/A
+          32             8     float     sum      -1    15.57    0.00    0.00       0    15.67    0.00    0.00    N/A
+          64            16     float     sum      -1    15.69    0.00    0.00       0    15.56    0.00    0.00    N/A
+         128            32     float     sum      -1    15.61    0.01    0.01       0    15.52    0.01    0.01    N/A
+         256            64     float     sum      -1    15.70    0.02    0.02       0    15.56    0.02    0.02    N/A
+         512           128     float     sum      -1    15.81    0.03    0.03       0    15.64    0.03    0.03    N/A
+        1024           256     float     sum      -1    15.81    0.06    0.06       0    15.62    0.07    0.07    N/A
+        2048           512     float     sum      -1    16.04    0.13    0.13       0    15.67    0.13    0.13    N/A
+        4096          1024     float     sum      -1    15.99    0.26    0.26       0    15.78    0.26    0.26    N/A
+        8192          2048     float     sum      -1    16.41    0.50    0.50       0    16.29    0.50    0.50    N/A
+       16384          4096     float     sum      -1    18.20    0.90    0.90       0    17.53    0.93    0.93    N/A
+       32768          8192     float     sum      -1    20.24    1.62    1.62       0    20.21    1.62    1.62    N/A
+       65536         16384     float     sum      -1    24.48    2.68    2.68       0    24.44    2.68    2.68    N/A
+      131072         32768     float     sum      -1    29.66    4.42    4.42       0    29.22    4.49    4.49    N/A
+      262144         65536     float     sum      -1    38.74    6.77    6.77       0    37.54    6.98    6.98    N/A
+      524288        131072     float     sum      -1    69.05    7.59    7.59       0    69.92    7.50    7.50    N/A
+     1048576        262144     float     sum      -1   127.58    8.22    8.22       0   128.54    8.16    8.16    N/A
+     2097152        524288     float     sum      -1   256.80    8.17    8.17       0   252.56    8.30    8.30    N/A
+     4194304       1048576     float     sum      -1   472.02    8.89    8.89       0   472.55    8.88    8.88    N/A
+     8388608       2097152     float     sum      -1   924.04    9.08    9.08       0   924.45    9.07    9.07    N/A
+    16777216       4194304     float     sum      -1  1866.62    8.99    8.99       0  1860.04    9.02    9.02    N/A
+    33554432       8388608     float     sum      -1  3766.95    8.91    8.91       0  3762.37    8.92    8.92    N/A
+    67108864      16777216     float     sum      -1  7558.92    8.88    8.88       0  7551.95    8.89    8.89    N/A
+   134217728      33554432     float     sum      -1  15149.2    8.86    8.86       0  15148.7    8.86    8.86    N/A
+# Out of bounds values : 0 OK
+# Avg bus bandwidth    : 3.80589 
+#
+# Collective test concluded: sendrecv_perf
+#
+
