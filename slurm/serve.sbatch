@@ -2,6 +2,7 @@
 # Bring up GLM-5.3-Flash with one layout across nodes and run a smoke request.
 #   sbatch slurm/serve.sbatch TP8          # 2 nodes x 4 GPUs (default)
 #   sbatch --nodes=4 --gres=gpu:2 slurm/serve.sbatch TP4xPP2
+#   SWEEP=grid sbatch --time=06:00:00 slurm/serve.sbatch TP8   # then run benchmarks/sweep.py
 # Layouts: TP8, TEP8, TP4xPP2, TP2xPP4. Total GPUs must be 8 (cs471 QoS limit).
 #SBATCH --job-name=moe-serve
 #SBATCH --account=cs471
@@ -45,6 +46,8 @@ export SERVE_ARGS="$MODEL --revision $MODEL_REVISION $PAR \
     --limit-mm-per-prompt {\"image\":0,\"video\":0} \
     --compilation-config {\"pass_config\":{\"fuse_allreduce_rms\":false}} \
     --port $PORT"
+# Sweeps log every engine step: the batch it carried and its duration.
+[[ -n ${SWEEP:-} ]] && SERVE_ARGS+=" --enable-logging-iteration-details"
 
 # Kuma nodes talk over InfiniBand, not NVLink. FlashInfer all-reduce auto-selects
 # its multi-node NVLink backend, so use NCCL. The symmetric memory rendezvous
@@ -59,8 +62,25 @@ export NCCL_DEBUG=${NCCL_DEBUG:-INFO}
 echo "layout=$LAYOUT nodes=${NODES[*]} gpus/node=$SLURM_GPUS_ON_NODE"
 mkdir -p "$SLURM_SUBMIT_DIR/logs"
 
+SWEEP_OUT=$SLURM_SUBMIT_DIR/results/sweeps/$SLURM_JOB_ID-$LAYOUT-${SLURM_NNODES}x$SLURM_GPUS_ON_NODE
+if [[ -n ${SWEEP:-} ]]; then
+    mkdir -p "$SWEEP_OUT"
+    # GPU activity on every node for the whole job, 1 s samples. NVML GPM needs no
+    # profiler permission (Kuma restricts those counters to admins). Metrics: graphics,
+    # SM activity, SM occupancy, tensor activity, DRAM activity, NVLink RX, NVLink TX.
+    srun --overlap --ntasks-per-node=1 bash -c '
+        nvidia-smi dmon -d 1 -o DT --format csv,nounit --gpm-metrics 1,2,3,5,10,60,61 \
+            > "$0/gpm-$(hostname -s).csv"' "$SWEEP_OUT" &
+    GPM=$!
+    # Achievable HBM bandwidth on one GPU: the reference for the DRAM activity readings.
+    srun --overlap -N1 -n1 bash -c '
+        source "$SLURM_SUBMIT_DIR/slurm/env.sh"
+        vllm_exec python3 "$SLURM_SUBMIT_DIR/benchmarks/hbm_peak.py"' > "$SWEEP_OUT/hbm_peak.jsonl" \
+        || echo "hbm_peak failed"
+fi
+
 # Rank 0 serves the API; the other nodes run headless workers.
-srun --kill-on-bad-exit=1 bash -c '
+srun --overlap --kill-on-bad-exit=1 bash -c '
     source "$SLURM_SUBMIT_DIR/slurm/env.sh"
     extra=""
     [[ $SLURM_NODEID != 0 ]] && extra="--headless"
@@ -79,6 +99,15 @@ curl -s "http://$MASTER_ADDR:$PORT/v1/completions" \
     -d "{\"model\": \"$MODEL\", \"prompt\": \"The capital of Switzerland is\", \"max_tokens\": 16, \"temperature\": 0}"
 echo
 
+if [[ -n ${SWEEP:-} ]]; then
+    vllm_exec python3 "$SLURM_SUBMIT_DIR/benchmarks/sweep.py" "$SWEEP" --layout "$LAYOUT" \
+        --base-url "http://$MASTER_ADDR:$PORT" \
+        --server-log "$SLURM_SUBMIT_DIR/logs/$SLURM_JOB_NAME-$SLURM_JOB_ID.out" \
+        --out "$SWEEP_OUT" \
+        || echo "sweep failed"   # still shut the server down below
+fi
+
 # Keep the server up for interactive use when KEEP_ALIVE=1.
 [[ ${KEEP_ALIVE:-0} == 1 ]] && wait $SERVER
 kill $SERVER
+[[ -n ${GPM:-} ]] && kill $GPM
