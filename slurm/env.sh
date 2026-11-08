@@ -28,3 +28,31 @@ vllm_exec() {
         --env HF_HOME=$HF_HOME,HF_HUB_OFFLINE=${HF_HUB_OFFLINE:-0} \
         "$SIF" "$@"
 }
+
+# Which running jobs share this job's nodes. Partial-node jobs (4x2) share NICs
+# with whatever else is on the node. Never fails the job.
+log_node_sharing() {
+    {
+        echo "--- running jobs on these nodes at $(date -Is)"
+        squeue --nodelist="$SLURM_JOB_NODELIST" --states=RUNNING --noheader --format='%i %u gpus=%b nodes=%N'
+    } >> "$1" 2>&1 || true
+}
+
+# Record where a job ran. Inter-node bandwidth differs between runs on Kuma, so
+# every result directory carries this. Never fails the job.
+log_job_env() {
+    local out=$1
+    mkdir -p "$(dirname "$out")"
+    {
+        echo "job=$SLURM_JOB_ID name=$SLURM_JOB_NAME nodes=$SLURM_JOB_NODELIST gpus/node=$SLURM_GPUS_ON_NODE"
+        echo "model=$MODEL@$MODEL_REVISION image=$VLLM_IMAGE_DIGEST"
+        echo "--- switch topology"
+        scontrol show topology
+        echo "--- GPUs and InfiniBand ports per node"
+        timeout 120 srun --overlap --label -N "$SLURM_NNODES" --ntasks-per-node=1 bash -c '
+            hostname -s
+            nvidia-smi --query-gpu=index,pci.bus_id --format=csv,noheader
+            ibstat | grep -E "^CA |State:|Rate:"'
+    } >> "$out" 2>&1 || true
+    log_node_sharing "$out"
+}

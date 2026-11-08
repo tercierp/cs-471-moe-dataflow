@@ -1,0 +1,129 @@
+layout,topology,nccl_job,tokens,all_reduce_bytes,n_all_reduce,n_boundaries,t_all_reduce_ms,t_intra_ms,t_inter_ms,t_comm_ms,runnable,note
+TP8,2x4,4813554,1,8192,90,0,2.4,0.0,2.4,2.4,yes,
+TP8,2x4,4813554,8,65536,90,0,4.01,0.0,4.01,4.01,yes,
+TP8,2x4,4813554,32,262144,90,0,6.61,0.0,6.61,6.61,yes,
+TP8,2x4,4813554,128,1048576,90,0,16.16,0.0,16.16,16.16,yes,
+TP8,2x4,4813554,512,4194304,90,0,31.19,0.0,31.19,31.19,yes,
+TP8,2x4,4813554,2048,16777216,90,0,66.8,0.0,66.8,66.8,yes,
+TP8,2x4,4813554,4096,33554432,90,0,111.13,0.0,111.13,111.13,yes,
+TP8,2x4,4813554,8192,67108864,90,0,199.78,0.0,199.78,199.78,yes,
+TP8,2x4,4814737,1,8192,90,0,2.41,0.0,2.41,2.41,yes,
+TP8,2x4,4814737,8,65536,90,0,4.03,0.0,4.03,4.03,yes,
+TP8,2x4,4814737,32,262144,90,0,6.59,0.0,6.59,6.59,yes,
+TP8,2x4,4814737,128,1048576,90,0,16.21,0.0,16.21,16.21,yes,
+TP8,2x4,4814737,512,4194304,90,0,31.09,0.0,31.09,31.09,yes,
+TP8,2x4,4814737,2048,16777216,90,0,67.5,0.0,67.5,67.5,yes,
+TP8,2x4,4814737,4096,33554432,90,0,111.28,0.0,111.28,111.28,yes,
+TP8,2x4,4814737,8192,67108864,90,0,199.58,0.0,199.58,199.58,yes,
+TP8,4x2,4847579,1,8192,90,0,4.01,0.0,4.01,4.01,yes,
+TP8,4x2,4847579,8,65536,90,0,5.53,0.0,5.53,5.53,yes,
+TP8,4x2,4847579,32,262144,90,0,10.82,0.0,10.82,10.82,yes,
+TP8,4x2,4847579,128,1048576,90,0,35.75,0.0,35.75,35.75,yes,
+TP8,4x2,4847579,512,4194304,90,0,64.98,0.0,64.98,64.98,yes,
+TP8,4x2,4847579,2048,16777216,90,0,272.39,0.0,272.39,272.39,yes,
+TP8,4x2,4847579,4096,33554432,90,0,568.91,0.0,568.91,568.91,yes,
+TP8,4x2,4847579,8192,67108864,90,0,1126.21,0.0,1126.21,1126.21,yes,
+TP8,4x2,4847658,1,8192,90,0,4.07,0.0,4.07,4.07,yes,
+TP8,4x2,4847658,8,65536,90,0,5.87,0.0,5.87,5.87,yes,
+TP8,4x2,4847658,32,262144,90,0,10.33,0.0,10.33,10.33,yes,
+TP8,4x2,4847658,128,1048576,90,0,32.22,0.0,32.22,32.22,yes,
+TP8,4x2,4847658,512,4194304,90,0,33.75,0.0,33.75,33.75,yes,
+TP8,4x2,4847658,2048,16777216,90,0,109.25,0.0,109.25,109.25,yes,
+TP8,4x2,4847658,4096,33554432,90,0,215.66,0.0,215.66,215.66,yes,
+TP8,4x2,4847658,8192,67108864,90,0,430.44,0.0,430.44,430.44,yes,
+TEP8,2x4,4813554,1,8192,90,0,2.4,0.0,2.4,2.4,yes,
+TEP8,2x4,4813554,8,65536,90,0,4.01,0.0,4.01,4.01,yes,
+TEP8,2x4,4813554,32,262144,90,0,6.61,0.0,6.61,6.61,yes,
+TEP8,2x4,4813554,128,1048576,90,0,16.16,0.0,16.16,16.16,yes,
+TEP8,2x4,4813554,512,4194304,90,0,31.19,0.0,31.19,31.19,yes,
+TEP8,2x4,4813554,2048,16777216,90,0,66.8,0.0,66.8,66.8,yes,
+TEP8,2x4,4813554,4096,33554432,90,0,111.13,0.0,111.13,111.13,yes,
+TEP8,2x4,4813554,8192,67108864,90,0,199.78,0.0,199.78,199.78,yes,
+TEP8,2x4,4814737,1,8192,90,0,2.41,0.0,2.41,2.41,yes,
+TEP8,2x4,4814737,8,65536,90,0,4.03,0.0,4.03,4.03,yes,
+TEP8,2x4,4814737,32,262144,90,0,6.59,0.0,6.59,6.59,yes,
+TEP8,2x4,4814737,128,1048576,90,0,16.21,0.0,16.21,16.21,yes,
+TEP8,2x4,4814737,512,4194304,90,0,31.09,0.0,31.09,31.09,yes,
+TEP8,2x4,4814737,2048,16777216,90,0,67.5,0.0,67.5,67.5,yes,
+TEP8,2x4,4814737,4096,33554432,90,0,111.28,0.0,111.28,111.28,yes,
+TEP8,2x4,4814737,8192,67108864,90,0,199.58,0.0,199.58,199.58,yes,
+TEP8,4x2,4847579,1,8192,90,0,4.01,0.0,4.01,4.01,yes,
+TEP8,4x2,4847579,8,65536,90,0,5.53,0.0,5.53,5.53,yes,
+TEP8,4x2,4847579,32,262144,90,0,10.82,0.0,10.82,10.82,yes,
+TEP8,4x2,4847579,128,1048576,90,0,35.75,0.0,35.75,35.75,yes,
+TEP8,4x2,4847579,512,4194304,90,0,64.98,0.0,64.98,64.98,yes,
+TEP8,4x2,4847579,2048,16777216,90,0,272.39,0.0,272.39,272.39,yes,
+TEP8,4x2,4847579,4096,33554432,90,0,568.91,0.0,568.91,568.91,yes,
+TEP8,4x2,4847579,8192,67108864,90,0,1126.21,0.0,1126.21,1126.21,yes,
+TEP8,4x2,4847658,1,8192,90,0,4.07,0.0,4.07,4.07,yes,
+TEP8,4x2,4847658,8,65536,90,0,5.87,0.0,5.87,5.87,yes,
+TEP8,4x2,4847658,32,262144,90,0,10.33,0.0,10.33,10.33,yes,
+TEP8,4x2,4847658,128,1048576,90,0,32.22,0.0,32.22,32.22,yes,
+TEP8,4x2,4847658,512,4194304,90,0,33.75,0.0,33.75,33.75,yes,
+TEP8,4x2,4847658,2048,16777216,90,0,109.25,0.0,109.25,109.25,yes,
+TEP8,4x2,4847658,4096,33554432,90,0,215.66,0.0,215.66,215.66,yes,
+TEP8,4x2,4847658,8192,67108864,90,0,430.44,0.0,430.44,430.44,yes,
+TP4xPP2,2x4,4813554,1,8192,90,1,0.95,0.96,0.03,0.99,no: PP gated off in vLLM main,
+TP4xPP2,2x4,4813554,8,65536,90,1,1.06,1.07,0.04,1.11,no: PP gated off in vLLM main,
+TP4xPP2,2x4,4813554,32,262144,90,1,1.12,1.13,0.07,1.2,no: PP gated off in vLLM main,
+TP4xPP2,2x4,4813554,128,1048576,90,1,1.94,1.98,0.18,2.16,no: PP gated off in vLLM main,
+TP4xPP2,2x4,4813554,512,4194304,90,1,3.98,4.06,0.6,4.66,no: PP gated off in vLLM main,
+TP4xPP2,2x4,4813554,2048,16777216,90,1,9.35,9.59,2.24,11.84,no: PP gated off in vLLM main,
+TP4xPP2,2x4,4813554,4096,33554432,90,1,16.23,16.68,4.43,21.12,no: PP gated off in vLLM main,
+TP4xPP2,2x4,4813554,8192,67108864,90,1,30.5,31.4,8.81,40.21,no: PP gated off in vLLM main,
+TP4xPP2,2x4,4814737,1,8192,90,1,0.94,0.95,0.03,0.97,no: PP gated off in vLLM main,
+TP4xPP2,2x4,4814737,8,65536,90,1,1.05,1.06,0.04,1.1,no: PP gated off in vLLM main,
+TP4xPP2,2x4,4814737,32,262144,90,1,1.11,1.12,0.07,1.19,no: PP gated off in vLLM main,
+TP4xPP2,2x4,4814737,128,1048576,90,1,1.92,1.97,0.18,2.14,no: PP gated off in vLLM main,
+TP4xPP2,2x4,4814737,512,4194304,90,1,3.99,4.06,0.6,4.66,no: PP gated off in vLLM main,
+TP4xPP2,2x4,4814737,2048,16777216,90,1,9.33,9.57,2.23,11.8,no: PP gated off in vLLM main,
+TP4xPP2,2x4,4814737,4096,33554432,90,1,16.14,16.59,4.41,21.0,no: PP gated off in vLLM main,
+TP4xPP2,2x4,4814737,8192,67108864,90,1,30.32,31.22,8.76,39.99,no: PP gated off in vLLM main,
+TP4xPP2,4x2,4847579,1,8192,90,1,4.01,0.0,4.07,4.07,no: PP gated off in vLLM main,proxy: 8 ranks on 4 nodes stand in for 4 ranks on 2 nodes
+TP4xPP2,4x2,4847579,8,65536,90,1,5.53,0.0,5.65,5.65,no: PP gated off in vLLM main,proxy: 8 ranks on 4 nodes stand in for 4 ranks on 2 nodes
+TP4xPP2,4x2,4847579,32,262144,90,1,10.82,0.0,11.07,11.07,no: PP gated off in vLLM main,proxy: 8 ranks on 4 nodes stand in for 4 ranks on 2 nodes
+TP4xPP2,4x2,4847579,128,1048576,90,1,35.75,0.0,36.53,36.53,no: PP gated off in vLLM main,proxy: 8 ranks on 4 nodes stand in for 4 ranks on 2 nodes
+TP4xPP2,4x2,4847579,512,4194304,90,1,64.98,0.0,68.11,68.11,no: PP gated off in vLLM main,proxy: 8 ranks on 4 nodes stand in for 4 ranks on 2 nodes
+TP4xPP2,4x2,4847579,2048,16777216,90,1,272.39,0.0,285.03,285.03,no: PP gated off in vLLM main,proxy: 8 ranks on 4 nodes stand in for 4 ranks on 2 nodes
+TP4xPP2,4x2,4847579,4096,33554432,90,1,568.91,0.0,594.12,594.12,no: PP gated off in vLLM main,proxy: 8 ranks on 4 nodes stand in for 4 ranks on 2 nodes
+TP4xPP2,4x2,4847579,8192,67108864,90,1,1126.21,0.0,1176.65,1176.65,no: PP gated off in vLLM main,proxy: 8 ranks on 4 nodes stand in for 4 ranks on 2 nodes
+TP4xPP2,4x2,4847658,1,8192,90,1,4.07,0.0,4.13,4.13,no: PP gated off in vLLM main,proxy: 8 ranks on 4 nodes stand in for 4 ranks on 2 nodes
+TP4xPP2,4x2,4847658,8,65536,90,1,5.87,0.0,5.98,5.98,no: PP gated off in vLLM main,proxy: 8 ranks on 4 nodes stand in for 4 ranks on 2 nodes
+TP4xPP2,4x2,4847658,32,262144,90,1,10.33,0.0,10.51,10.51,no: PP gated off in vLLM main,proxy: 8 ranks on 4 nodes stand in for 4 ranks on 2 nodes
+TP4xPP2,4x2,4847658,128,1048576,90,1,32.22,0.0,32.63,32.63,no: PP gated off in vLLM main,proxy: 8 ranks on 4 nodes stand in for 4 ranks on 2 nodes
+TP4xPP2,4x2,4847658,512,4194304,90,1,33.75,0.0,35.14,35.14,no: PP gated off in vLLM main,proxy: 8 ranks on 4 nodes stand in for 4 ranks on 2 nodes
+TP4xPP2,4x2,4847658,2048,16777216,90,1,109.25,0.0,114.61,114.61,no: PP gated off in vLLM main,proxy: 8 ranks on 4 nodes stand in for 4 ranks on 2 nodes
+TP4xPP2,4x2,4847658,4096,33554432,90,1,215.66,0.0,226.29,226.29,no: PP gated off in vLLM main,proxy: 8 ranks on 4 nodes stand in for 4 ranks on 2 nodes
+TP4xPP2,4x2,4847658,8192,67108864,90,1,430.44,0.0,451.65,451.65,no: PP gated off in vLLM main,proxy: 8 ranks on 4 nodes stand in for 4 ranks on 2 nodes
+TP2xPP4,2x4,4813554,1,8192,90,3,0.7,0.74,0.03,0.77,no: PP gated off in vLLM main,"proxy: same NV6 GPU pair, measured in a 4x2 job"
+TP2xPP4,2x4,4813554,8,65536,90,3,0.76,0.82,0.04,0.86,no: PP gated off in vLLM main,"proxy: same NV6 GPU pair, measured in a 4x2 job"
+TP2xPP4,2x4,4813554,32,262144,90,3,1.17,1.28,0.07,1.35,no: PP gated off in vLLM main,"proxy: same NV6 GPU pair, measured in a 4x2 job"
+TP2xPP4,2x4,4813554,128,1048576,90,3,2.74,2.98,0.18,3.15,no: PP gated off in vLLM main,"proxy: same NV6 GPU pair, measured in a 4x2 job"
+TP2xPP4,2x4,4813554,512,4194304,90,3,5.28,5.93,0.6,6.53,no: PP gated off in vLLM main,"proxy: same NV6 GPU pair, measured in a 4x2 job"
+TP2xPP4,2x4,4813554,2048,16777216,90,3,16.44,18.65,2.24,20.89,no: PP gated off in vLLM main,"proxy: same NV6 GPU pair, measured in a 4x2 job"
+TP2xPP4,2x4,4813554,4096,33554432,90,3,30.96,35.21,4.43,39.64,no: PP gated off in vLLM main,"proxy: same NV6 GPU pair, measured in a 4x2 job"
+TP2xPP4,2x4,4813554,8192,67108864,90,3,59.17,67.6,8.81,76.4,no: PP gated off in vLLM main,"proxy: same NV6 GPU pair, measured in a 4x2 job"
+TP2xPP4,2x4,4814737,1,8192,90,3,0.7,0.74,0.03,0.77,no: PP gated off in vLLM main,"proxy: same NV6 GPU pair, measured in a 4x2 job"
+TP2xPP4,2x4,4814737,8,65536,90,3,0.76,0.82,0.04,0.86,no: PP gated off in vLLM main,"proxy: same NV6 GPU pair, measured in a 4x2 job"
+TP2xPP4,2x4,4814737,32,262144,90,3,1.17,1.28,0.07,1.35,no: PP gated off in vLLM main,"proxy: same NV6 GPU pair, measured in a 4x2 job"
+TP2xPP4,2x4,4814737,128,1048576,90,3,2.74,2.98,0.18,3.15,no: PP gated off in vLLM main,"proxy: same NV6 GPU pair, measured in a 4x2 job"
+TP2xPP4,2x4,4814737,512,4194304,90,3,5.28,5.93,0.6,6.52,no: PP gated off in vLLM main,"proxy: same NV6 GPU pair, measured in a 4x2 job"
+TP2xPP4,2x4,4814737,2048,16777216,90,3,16.44,18.65,2.23,20.87,no: PP gated off in vLLM main,"proxy: same NV6 GPU pair, measured in a 4x2 job"
+TP2xPP4,2x4,4814737,4096,33554432,90,3,30.96,35.21,4.41,39.61,no: PP gated off in vLLM main,"proxy: same NV6 GPU pair, measured in a 4x2 job"
+TP2xPP4,2x4,4814737,8192,67108864,90,3,59.17,67.59,8.76,76.36,no: PP gated off in vLLM main,"proxy: same NV6 GPU pair, measured in a 4x2 job"
+TP2xPP4,4x2,4847579,1,8192,90,3,0.7,0.72,0.08,0.8,no: PP gated off in vLLM main,
+TP2xPP4,4x2,4847579,8,65536,90,3,0.76,0.8,0.14,0.93,no: PP gated off in vLLM main,
+TP2xPP4,4x2,4847579,32,262144,90,3,1.17,1.25,0.3,1.55,no: PP gated off in vLLM main,
+TP2xPP4,4x2,4847579,128,1048576,90,3,2.75,2.9,0.92,3.83,no: PP gated off in vLLM main,
+TP2xPP4,4x2,4847579,512,4194304,90,3,5.32,5.73,3.58,9.31,no: PP gated off in vLLM main,
+TP2xPP4,4x2,4847579,2048,16777216,90,3,16.49,17.94,14.34,32.28,no: PP gated off in vLLM main,
+TP2xPP4,4x2,4847579,4096,33554432,90,3,30.92,33.73,28.69,62.43,no: PP gated off in vLLM main,
+TP2xPP4,4x2,4847579,8192,67108864,90,3,59.13,64.76,57.41,122.17,no: PP gated off in vLLM main,
+TP2xPP4,4x2,4847658,1,8192,90,3,0.7,0.72,0.08,0.8,no: PP gated off in vLLM main,
+TP2xPP4,4x2,4847658,8,65536,90,3,0.76,0.79,0.12,0.91,no: PP gated off in vLLM main,
+TP2xPP4,4x2,4847658,32,262144,90,3,1.17,1.24,0.2,1.44,no: PP gated off in vLLM main,
+TP2xPP4,4x2,4847658,128,1048576,90,3,2.74,2.89,0.52,3.41,no: PP gated off in vLLM main,
+TP2xPP4,4x2,4847658,512,4194304,90,3,5.28,5.69,1.78,7.48,no: PP gated off in vLLM main,
+TP2xPP4,4x2,4847658,2048,16777216,90,3,16.44,17.89,6.78,24.67,no: PP gated off in vLLM main,
+TP2xPP4,4x2,4847658,4096,33554432,90,3,30.96,33.77,13.37,47.14,no: PP gated off in vLLM main,
+TP2xPP4,4x2,4847658,8192,67108864,90,3,59.17,64.79,26.62,91.41,no: PP gated off in vLLM main,

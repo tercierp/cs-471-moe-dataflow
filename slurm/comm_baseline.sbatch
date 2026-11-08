@@ -36,6 +36,7 @@ export NCCL_NET_PLUGIN=none
     nvidia-smi topo -m
     grep -i profiling /proc/driver/nvidia/params
 } > "$OUT/env.txt" 2>&1
+log_job_env "$OUT/env.txt"
 
 # --- Profiler check: one GPU, inside the serving image, as the sweeps will run.
 check() {
@@ -87,4 +88,13 @@ done
 for test in all_reduce sendrecv; do
     run $test pair 2 1                           # one GPU per node: the inter-node link alone
 done
+# TP groups of the PP layouts that the scopes above do not cover.
+for test in all_reduce all_gather; do
+    if [[ $GPN == 4 ]]; then
+        run $test tp2 1 2                        # TP2 inside a node
+    else
+        run $test tp4 2 2                        # TP4 across two nodes
+    fi
+done
+log_node_sharing "$OUT/env.txt"
 echo "results in $OUT"

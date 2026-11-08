@@ -63,6 +63,9 @@ echo "layout=$LAYOUT nodes=${NODES[*]} gpus/node=$SLURM_GPUS_ON_NODE"
 mkdir -p "$SLURM_SUBMIT_DIR/logs"
 
 SWEEP_OUT=$SLURM_SUBMIT_DIR/results/sweeps/$SLURM_JOB_ID-$LAYOUT-${SLURM_NNODES}x$SLURM_GPUS_ON_NODE
+ENV_OUT=$SLURM_SUBMIT_DIR/logs/$SLURM_JOB_NAME-$SLURM_JOB_ID.env.txt
+[[ -n ${SWEEP:-} ]] && ENV_OUT=$SWEEP_OUT/env.txt
+log_job_env "$ENV_OUT"
 if [[ -n ${SWEEP:-} ]]; then
     mkdir -p "$SWEEP_OUT"
     # GPU activity on every node for the whole job, 1 s samples. NVML GPM needs no
@@ -106,6 +109,8 @@ if [[ -n ${SWEEP:-} ]]; then
         --out "$SWEEP_OUT" \
         || echo "sweep failed"   # still shut the server down below
 fi
+
+log_node_sharing "$ENV_OUT"
 
 # Keep the server up for interactive use when KEEP_ALIVE=1.
 [[ ${KEEP_ALIVE:-0} == 1 ]] && wait $SERVER
