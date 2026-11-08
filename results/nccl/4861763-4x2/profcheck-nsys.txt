@@ -1,0 +1,8 @@
+Illegal --gpu-metrics-device argument: 0.
+The user running Nsight Systems does not have permission to access NVIDIA GPU Performance Counters on the target device. For more details, please visit https://developer.nvidia.com/ERR_NVGPUCTRPERM.
+Use the '--gpu-metrics-device=help' switch to see the full list of values.
+
+usage: nsys profile [<args>] [application] [<application args>]
+Try 'nsys profile --help' for more information.
+srun: error: kh033: task 0: Exited with exit code 1
+srun: Terminating StepId=4861763.1
