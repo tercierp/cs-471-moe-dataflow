@@ -3,6 +3,7 @@
 #   sbatch slurm/serve.sbatch TP8          # 2 nodes x 4 GPUs (default)
 #   sbatch --nodes=4 --gres=gpu:2 slurm/serve.sbatch TP4xPP2
 #   SWEEP=grid sbatch --time=06:00:00 slurm/serve.sbatch TP8   # then run benchmarks/sweep.py
+#   ROUTER_LOG=1 SWEEP=smoke sbatch slurm/serve.sbatch TP8     # expert routing only: eager, timings invalid
 # Layouts: TP8, TEP8, TP4xPP2, TP2xPP4. Total GPUs must be 8 (cs471 QoS limit).
 #SBATCH --job-name=moe-serve
 #SBATCH --account=cs471
@@ -18,6 +19,8 @@
 set -euo pipefail
 source "$SLURM_SUBMIT_DIR/slurm/env.sh"
 
+[[ -z ${ROUTER_LOG:-} || -n ${SWEEP:-} ]] || { echo "ROUTER_LOG needs SWEEP to generate requests"; exit 1; }
+
 LAYOUT=${1:-TP8}
 case $LAYOUT in
     TP8)     PAR="--tensor-parallel-size 8" ;;
@@ -32,6 +35,10 @@ export MASTER_ADDR=${NODES[0]}
 export MASTER_PORT=29500
 export PORT=8000
 
+# Router logging hooks Python modules, which only run per step when the server is eager.
+COMPILATION_CONFIG='{"pass_config":{"fuse_allreduce_rms":false}}'
+[[ -n ${ROUTER_LOG:-} ]] && COMPILATION_CONFIG='{"mode":"NONE","cudagraph_mode":"NONE"}'
+
 # Benchmark-oriented settings: no MTP, no prefix caching, text only,
 # limits raised to cover the sweep (32K input + 1K output, batch 128).
 # Hopper: BF16 KV cache and no FlashInfer autotune (recipe).
@@ -44,7 +51,7 @@ export SERVE_ARGS="$MODEL --revision $MODEL_REVISION $PAR \
     --no-enable-prefix-caching \
     --no-enable-flashinfer-autotune \
     --limit-mm-per-prompt {\"image\":0,\"video\":0} \
-    --compilation-config {\"pass_config\":{\"fuse_allreduce_rms\":false}} \
+    --compilation-config $COMPILATION_CONFIG \
     --port $PORT"
 # Sweeps log every engine step: the batch it carried and its duration.
 [[ -n ${SWEEP:-} ]] && SERVE_ARGS+=" --enable-logging-iteration-details"
@@ -62,7 +69,12 @@ export NCCL_DEBUG=${NCCL_DEBUG:-INFO}
 echo "layout=$LAYOUT nodes=${NODES[*]} gpus/node=$SLURM_GPUS_ON_NODE"
 mkdir -p "$SLURM_SUBMIT_DIR/logs"
 
-SWEEP_OUT=$SLURM_SUBMIT_DIR/results/sweeps/$SLURM_JOB_ID-$LAYOUT-${SLURM_NNODES}x$SLURM_GPUS_ON_NODE
+# The -router suffix keeps eager timings out of analysis/predict_comm.py.
+SWEEP_OUT=$SLURM_SUBMIT_DIR/results/sweeps/$SLURM_JOB_ID-$LAYOUT-${SLURM_NNODES}x$SLURM_GPUS_ON_NODE${ROUTER_LOG:+-router}
+if [[ -n ${ROUTER_LOG:-} ]]; then
+    export PYTHONPATH=$SLURM_SUBMIT_DIR/profiling/router_log${PYTHONPATH:+:$PYTHONPATH}
+    export MOE_ROUTER_LOG_DIR=$SWEEP_OUT/router
+fi
 ENV_OUT=$SLURM_SUBMIT_DIR/logs/$SLURM_JOB_NAME-$SLURM_JOB_ID.env.txt
 [[ -n ${SWEEP:-} ]] && ENV_OUT=$SWEEP_OUT/env.txt
 log_job_env "$ENV_OUT"

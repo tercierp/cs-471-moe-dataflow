@@ -1,0 +1,2 @@
+[vllm.general_plugins]
+moe_router_log = moe_router_log:register
