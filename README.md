@@ -27,6 +27,15 @@ Authors: Paul Tercier, Saransh Chopra, Simon Schranz.
 Step time is broken down as
 `t_step = t_comp + t_HBM + t_intra + t_inter + t_CPU` (proposal, Eq. 1).
 
+## Report findings
+
+- **Pipeline parallelism does not run for this model.** TP4×PP2 fails at model
+  load: workers of the second pipeline stage raise
+  `KeyError: 'layers.11.self_attn.fused_qkv_a_proj.weight'`. vLLM's GLM-5.3-Flash
+  implementation states that pipeline parallelism is gated off, so PP layouts
+  cannot run without patching vLLM. TP2×PP4 was not run, but the same model code
+  applies.
+
 ## Getting started
 
 ```bash
