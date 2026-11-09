@@ -29,15 +29,15 @@ Step time is broken down as
 
 ## Results
 
-Status on 2026-11-09. TP8 and TEP8 on both topologies, 2 to 4 runs per
-configuration (see the run counts below). Regenerate the numbers with
+Status on 2026-11-09. TP8 and TEP8 on both topologies, 3 runs per configuration
+(4 for TEP8 2x4 prefill). Regenerate the numbers with
 `python analysis/aggregate_runs.py`.
 
 No run shared its nodes with another job when it started or ended (the
 snapshots in each `env.txt`). Some configurations repeated on the same nodes: all
-four TEP8 2x4 prefill runs ran on kh[021,078], and the three TEP8 4x2 prefill
-runs on kh011–013 plus one other node, so their ranges leave out node-to-node
-variation.
+four TEP8 2x4 prefill runs ran on kh[021,078], two of the three TP8 2x4 prefill
+runs on kh[021,030], and the three TEP8 4x2 prefill runs on kh011–013 plus one
+other node, so their ranges leave out node-to-node variation.
 
 Each cell is the median over runs of each run's median, with the min–max over
 runs in brackets; throughput uses the harmonic mean. A single value is one run.
@@ -52,16 +52,16 @@ model adds collectives one after the other and ignores any overlap with compute.
 | TP8 2x4 | 3 | 9.45 (9.38–9.49) | 14.31 (14.30–14.34) | 441 (428–459) | 26% / 28% |
 | TEP8 2x4 | 3 | 10.24 (10.24–10.36) | 15.84 (15.77–15.89) | 413 (406–423) | 24% / 25% |
 | TP8 4x2 | 3 | 11.01 (10.58–11.23) | 15.90 (15.44–16.16) | 394 (389–400) | 37% / 36% |
-| TEP8 4x2 | 2 | 11.82 (11.71–11.94) | 17.30 (17.20–17.41) | 363 (360–366) | 34% / 33% |
+| TEP8 4x2 | 3 | 11.94 (11.71–11.94) | 17.41 (17.20–17.52) | 364 (360–366) | 34% / 33% |
 
 **Prefill step**, batch 1, output 1, in ms:
 
-| Pass tokens | Predicted comm 2x4 | TP8 2x4 (2 runs) | TEP8 2x4 (4 runs) | Predicted comm 4x2 | TP8 4x2 (3 runs) | TEP8 4x2 (3 runs) |
+| Pass tokens | Predicted comm 2x4 | TP8 2x4 (3 runs) | TEP8 2x4 (4 runs) | Predicted comm 4x2 | TP8 4x2 (3 runs) | TEP8 4x2 (3 runs) |
 |---|---|---|---|---|---|---|
-| 512 | 31 | 139 (138–140) | 124 (122–125) | 32 | 136 (129–142) | 123 (121–125) |
-| 2048 | 68 | 152 (152–153) | 147 (145–148) | 104 | 207 (205–208) | 201 (200–202) |
-| 4096 | 111 | 254 (254–254) | 250 (248–252) | 201 | 386 (382–391) | 382 (378–387) |
-| 8192 | 200 | 457 (456–457) | 453 (451–455) | 399 | 750 (745–762) | 751 (746–762) |
+| 512 | 31 | 138 (127–140) | 124 (122–125) | 32 | 136 (129–142) | 123 (121–125) |
+| 2048 | 68 | 152 (149–153) | 147 (145–148) | 104 | 207 (205–208) | 201 (200–202) |
+| 4096 | 111 | 254 (253–254) | 250 (248–252) | 201 | 386 (382–391) | 382 (378–387) |
+| 8192 | 200 | 456 (456–457) | 453 (451–455) | 399 | 750 (745–762) | 751 (746–762) |
 
 **NCCL all-reduce over 8 GPUs**, two runs per topology, excluding the run on kh026:
 
@@ -87,8 +87,8 @@ Other measurements: achievable HBM bandwidth on one GPU is 2.0 TB/s (copy) and
 ### Initial insights
 
 "Separated" means no run of one configuration overlaps any run of the other. With
-3 vs 3 runs that happens by chance with probability 0.1, and more often with fewer
-runs, so these are indications, not significance tests.
+3 vs 3 runs that happens by chance with probability 0.1 (0.06 for 3 vs 4), so
+these are indications, not significance tests.
 
 - **Communication is a large minority of a decode step:** a predicted 26–28% for
   TP8 on 2x4 and 36–37% on 4x2.
@@ -100,15 +100,15 @@ runs, so these are indications, not significance tests.
 - **Prefill is not only communication.** Predicted communication is 44–46% of the
   step on 2x4 and 50–53% on 4x2 from 2048 tokens up. The remainder is about
   90–110 ms at 512 tokens and grows with pass size, to about 255 ms at 8192 tokens
-  on 2x4. On 4x2 it is about 95 ms larger at 8192 tokens although the computation
+  on 2x4. On 4x2 it is 95–100 ms larger at 8192 tokens although the computation
   is the same, so the model underestimates inter-node cost for large messages there.
-- **TEP8 is 7–11% slower than TP8 in decode on both topologies,** separated in all
+- **TEP8 is 8–11% slower than TP8 in decode on both topologies,** separated in all
   runs, although its collective schedule is the same. From 2048 prefill tokens up
   it is within 4% of TP8. Falling expert imbalance fits the prefill result, but the
   decode penalty does not shrink from batch 1 to 8 (8% to 11% on 2x4) while
   imbalance falls from 2.57 to 1.55, so the cause is still open. At 512 tokens
-  TEP8 is about 10% faster in the prefill runs but equal in the preliminary runs,
-  so we make no claim there.
+  TEP8 is about 10% faster in the prefill runs but within 3% in the preliminary
+  runs, so we make no claim there.
 - **HBM bandwidth does not look like the decode limit:** GPU DRAM activity averages
   4–6% in decode sweep points (1 s samples, idle time included).
 - **Decode touches few experts and prefill most of them:** 16% of the 288 at batch 8,
@@ -123,15 +123,15 @@ runs, so these are indications, not significance tests.
   cannot run without patching vLLM. TP2×PP4 was not run, but the same model code
   applies.
 - **Node kh026 slows large transfers.** All 5 prefill runs that included it were
-  slow and all 12 without it were fast (TP8 2x4 at 8192 tokens: 886–897 vs 456–457 ms).
+  slow and all 13 without it were fast (TP8 2x4 at 8192 tokens: 886–897 vs 456–457 ms).
   The gap grows with pass size and is absent at 512 tokens. The NCCL run that was
   2.8× slower also included kh026. The cause is unknown and its links report full
   speed. We noticed this after the runs, so `aggregate_runs.py` excludes these 6
   runs explicitly and prints them; new jobs use `--exclude=kh026`. Four later
   TEP8 2x4 runs on other nodes took 451–455 ms at 8192 tokens, against 885–887 ms
   for the two that included kh026.
-- **Serve jobs sometimes hang until the time limit:** 8 of 33 repeat jobs (6 of 16
-  on 4x2, 2 of 17 on 2x4). The log we read stops at the first of 35 CUDA graph
+- **Serve jobs sometimes hang until the time limit:** 8 of 35 repeat jobs (6 of 17
+  on 4x2, 2 of 18 on 2x4). The log we read stops at the first of 35 CUDA graph
   captures during startup, and hung jobs write no measurements. A fixed set of
   GPUs stays at 100% and the rest at 0%. There are no NCCL warnings, no single
   node explains it, and the cause is not established. Finished jobs took about
