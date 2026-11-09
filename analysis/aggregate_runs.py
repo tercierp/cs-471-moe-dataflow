@@ -1,0 +1,184 @@
+"""Combine repeated runs of each sweep point into one result per configuration.
+
+    python analysis/aggregate_runs.py [sweeps_dir]     # default results/sweeps
+
+Writes to the sweeps directory:
+    aggregate.csv     per configuration, point and metric: runs, centre, min, max
+    comparisons.csv   TP8 vs TEP8 and 2x4 vs 4x2 at each point and metric
+
+Only real timings count: folders named <job>-<layout>-<NxG> (so not -router runs,
+which are eager) and points with status ok. Runs on a node in EXCLUDED_NODES are
+left out, using the node list in the run's env.txt, and the script prints which.
+Runs without a node list are kept and printed too.
+
+A run is the unit of repetition: steps inside one job share a boot and a set of
+nodes, so they are not independent. Each job gives one value per metric (its
+median), and jobs are then combined:
+    latencies    median over runs, with min and max
+    throughput   harmonic mean over runs (each run does the same work, so this
+                 is total tokens over total time), with min and max
+
+min_max_coverage is the probability that the true median lies between the min and
+max of n runs, 1 - 2 * 0.5^n: 75% for 3 runs, 94% for 5.
+
+Comparisons take the ratio of the two centres, never an average of ratios. If the
+two sets of runs do not overlap, permutation_p is the exact two-sided probability
+of that separation by chance, 2 / C(n_a + n_b, n_a): 0.10 for 3 vs 3, 0.008 for
+5 vs 5. TTFT is only compared at batch 1, because at higher batches it includes
+queueing behind other requests' prefills.
+"""
+
+import csv
+import math
+import re
+import statistics
+import sys
+from collections import defaultdict
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+RUN_DIR = re.compile(r"(\d+)-(\w+)-(\d+x\d+)$")
+RATES = {"output_tokens_per_s"}
+PAIRS = {"layout": ("TP8", "TEP8"), "topology": ("2x4", "4x2")}
+NODE_LIST = re.compile(r"\bnodes=([a-z]+)\[?([\d,-]+)\]?")
+
+# kh026: every run including it took about 2x longer at large prefill, and the
+# gap grows with message size. Spotted after the runs; its links report full speed.
+EXCLUDED_NODES = {"kh026"}
+
+
+def run_nodes(sweep):
+    """Hosts of a run from env.txt (nodes=kh[041-043,045]), empty if it has no node list."""
+    env = sweep / "env.txt"
+    found = NODE_LIST.search(env.read_text(errors="replace")) if env.exists() else None
+    if not found:
+        return set()
+    prefix, ranges = found.groups()
+    hosts = set()
+    for part in ranges.split(","):
+        low, _, high = part.partition("-")
+        hosts.update(f"{prefix}{i:0{len(low)}d}" for i in range(int(low), int(high or low) + 1))
+    return hosts
+
+
+def run_metrics(sweep, row):
+    """One value per metric for one point of one run."""
+    batch, input_len, output_len = int(row["batch"]), int(row["input_len"]), int(row["output_len"])
+    metrics = {"ttft_ms": float(row["median_ttft_ms"])}
+    if output_len > 1:
+        metrics["tpot_ms"] = float(row["median_tpot_ms"])
+        metrics["output_tokens_per_s"] = float(row["output_throughput"])
+
+    with (sweep / f"b{batch}_i{input_len}_o{output_len}.steps.csv").open() as f:
+        steps = list(csv.DictReader(f))
+    decode = [float(s["ms"]) for s in steps if s["ctx_reqs"] == "0" and int(s["gen_reqs"]) == batch]
+    # Only a single request gives a prefill pass of a known size.
+    prefill = [float(s["ms"]) for s in steps if s["gen_reqs"] == "0" and int(s["ctx_tokens"]) == input_len]
+    if decode:
+        metrics["decode_step_ms"] = statistics.median(decode)
+    if batch == 1 and prefill:
+        metrics["prefill_step_ms"] = statistics.median(prefill)
+    return metrics
+
+
+def collect(sweeps_dir):
+    """{(layout, topology, batch, input, output, metric): {job: value}}, skipped points, excluded and unknown-node jobs."""
+    values, skipped, excluded, unknown = defaultdict(dict), 0, {}, []
+    for sweep in sorted(p for p in sweeps_dir.iterdir() if p.is_dir()):
+        name = RUN_DIR.match(sweep.name)
+        summary = sweep / "summary.csv"
+        if not name or not summary.exists():
+            continue
+        job, layout, topology = name.groups()
+        with summary.open() as f:
+            rows = list(csv.DictReader(f))
+        ok = [row for row in rows if row["status"] == "ok"]
+        skipped += len(rows) - len(ok)
+        if not ok:
+            continue
+        nodes = run_nodes(sweep)
+        if nodes & EXCLUDED_NODES:
+            excluded[job] = sorted(nodes & EXCLUDED_NODES)
+            continue
+        if not nodes:
+            unknown.append(job)
+        for row in ok:
+            point = (layout, topology, int(row["batch"]), int(row["input_len"]), int(row["output_len"]))
+            for metric, value in run_metrics(sweep, row).items():
+                values[(*point, metric)][job] = value
+    return values, skipped, excluded, unknown
+
+
+def summarise(values):
+    rows = []
+    for (layout, topology, batch, input_len, output_len, metric), runs in sorted(values.items()):
+        data = list(runs.values())
+        rows.append({"layout": layout, "topology": topology, "batch": batch, "input_len": input_len,
+                     "output_len": output_len, "metric": metric, "runs": len(data),
+                     "centre": round(statistics.harmonic_mean(data) if metric in RATES else statistics.median(data), 3),
+                     "centre_kind": "harmonic_mean" if metric in RATES else "median",
+                     "min": round(min(data), 3), "max": round(max(data), 3),
+                     "min_max_coverage": round(1 - 2 * 0.5 ** len(data), 3) if len(data) > 1 else "",
+                     "jobs": " ".join(sorted(runs))})
+    return rows
+
+
+def compare(rows):
+    by_key = {(r["layout"], r["topology"], r["batch"], r["input_len"], r["output_len"], r["metric"]): r for r in rows}
+    out = []
+    for (layout, topology, batch, input_len, output_len, metric), a in sorted(by_key.items()):
+        if metric == "ttft_ms" and batch > 1:
+            continue
+        for kind, (first, second) in PAIRS.items():
+            if (layout if kind == "layout" else topology) != first:
+                continue
+            other = (second, topology) if kind == "layout" else (layout, second)
+            b = by_key.get((*other, batch, input_len, output_len, metric))
+            if b is None:
+                continue
+            verdict = "single run" if a["runs"] < 2 or b["runs"] < 2 else (
+                "ranges overlap" if a["min"] <= b["max"] and b["min"] <= a["max"] else "separated")
+            out.append({"compare": kind, "a": f"{a['layout']} {a['topology']}", "b": f"{b['layout']} {b['topology']}",
+                        "batch": batch, "input_len": input_len, "output_len": output_len, "metric": metric,
+                        "runs_a": a["runs"], "runs_b": b["runs"], "centre_a": a["centre"], "centre_b": b["centre"],
+                        "ratio_b_over_a": round(b["centre"] / a["centre"], 3), "verdict": verdict,
+                        "permutation_p": round(2 / math.comb(a["runs"] + b["runs"], a["runs"]), 4)
+                        if verdict == "separated" else ""})
+    return out
+
+
+def write(rows, path):
+    if not rows:
+        return
+    with path.open("w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+    print(f"wrote {path} ({len(rows)} rows)")
+
+
+def main():
+    sweeps_dir = Path(sys.argv[1]) if len(sys.argv) > 1 else REPO / "results/sweeps"
+    values, skipped, excluded, unknown = collect(sweeps_dir)
+    rows = summarise(values)
+    write(rows, sweeps_dir / "aggregate.csv")
+    comparisons = compare(rows)
+    write(comparisons, sweeps_dir / "comparisons.csv")
+    print(f"skipped {skipped} failed points")
+    print(f"left out {len(excluded)} runs on excluded nodes: "
+          + (", ".join(f"{job} ({' '.join(hosts)})" for job, hosts in excluded.items()) or "none"))
+    print(f"kept {len(unknown)} runs with no node list: {' '.join(unknown) or 'none'}")
+    print("\nconfiguration        point            metric               runs   centre      min      max")
+    for r in rows:
+        point = f"b{r['batch']}_i{r['input_len']}_o{r['output_len']}"
+        print(f"{r['layout'] + ' ' + r['topology']:<20} {point:<16} {r['metric']:<20} {r['runs']:>4} "
+              f"{r['centre']:>8.2f} {r['min']:>8.2f} {r['max']:>8.2f}")
+    print("\ncomparison              point            metric               ratio  verdict")
+    for c in comparisons:
+        point = f"b{c['batch']}_i{c['input_len']}_o{c['output_len']}"
+        print(f"{c['a'] + ' vs ' + c['b']:<23} {point:<16} {c['metric']:<20} {c['ratio_b_over_a']:>5.2f}  {c['verdict']}"
+              + (f" (p={c['permutation_p']})" if c["permutation_p"] != "" else ""))
+
+
+if __name__ == "__main__":
+    main()
