@@ -1,0 +1,2 @@
+{"test": "copy", "gb_per_s": 1996.3, "start_epoch": 1794257719.3202379, "end_epoch": 1794257726.5194318, "gpu": "NVIDIA H100"}
+{"test": "sum", "gb_per_s": 2281.5, "start_epoch": 1794257728.5629458, "end_epoch": 1794257734.0450597, "gpu": "NVIDIA H100"}
