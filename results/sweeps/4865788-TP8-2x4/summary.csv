@@ -1,0 +1,5 @@
+layout,text,batch,input_len,output_len,status,mean_ttft_ms,median_ttft_ms,p99_ttft_ms,mean_tpot_ms,median_tpot_ms,p99_tpot_ms,mean_itl_ms,output_throughput,total_token_throughput,decode_steps,full_batch_share,median_decode_step_ms,max_prefill_step_ms,start_epoch,end_epoch
+TP8,random,1,512,1,ok,137.169,137.234,142.522,0.0,0.0,0.0,0.0,7.286,3737.5,0,,,137.47,1794234749.0,1794234773.4
+TP8,random,1,2048,1,ok,267.658,268.374,268.856,0.0,0.0,0.0,0.0,3.735,7652.721,0,,,259.94,1794234799.0,1794234824.6
+TP8,random,1,4096,1,ok,486.879,486.537,490.726,0.0,0.0,0.0,0.0,2.054,8413.279,0,,,473.55,1794234850.6,1794234877.5
+TP8,random,1,8192,1,ok,920.809,920.439,924.815,0.0,0.0,0.0,0.0,1.086,8896.768,0,,,903.02,1794234903.6,1794234934.4
