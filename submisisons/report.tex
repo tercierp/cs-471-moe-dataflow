@@ -1,0 +1,411 @@
+\documentclass{article}
+\usepackage{titletoc}
+\usepackage{lipsum}
+\usepackage{enumitem}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{pgfplots}
+\usepackage[utf8]{inputenc}
+\usepackage{cite}
+\usepackage{subcaption}
+\usepackage[a4paper, margin=2cm]{geometry}
+
+%% Remove spacing in lists
+\usepackage{enumitem}
+%% Links
+\usepackage{hyperref}
+
+\usepackage{booktabs} % Tables
+
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage[section]{placeins} %Prevent graphs (floats) from being rendered non-sequencially relative to the rest of the document.
+\usepackage{pgfplotstable}
+
+\title{% 
+    Data-Movement and Communication Overheads of GLM-5.3-Flash \newline
+    \large CS-471 Status report}
+%% Author and Affiliation (multiple authors with multiple affiliations)
+\author{
+    Paul Tercier \\
+    \texttt{paul.tercier@epfl.ch}
+    \and
+    Saransh Chopra \\
+    \texttt{saransh.chopra@epfl.ch}
+    \and
+    Simon Schranz \\
+    \texttt{simon.schranz@epfl.ch}
+}
+\date{}
+
+%% margin
+
+
+\begin{document}
+\maketitle
+
+% The complete ToC
+% \tableofcontents
+
+% \clearpage
+
+\begin{abstract}
+    Mixture-of-experts (MoE) language models are too large to serve from a single GPU, so each forward pass is split across several GPUs and often several nodes. Every pass then exchanges activations between GPUs, over fast links within a node and a typically slower network between nodes, in addition to its computation and its weight reads from GPU memory. We study how these costs shape the prefill and decode steps of GLM-5.3-Flash, a 320B-parameter MoE with 18B active parameters, served with vLLM on 8 H100 GPUs of the SCITAS Kuma cluster, which are connected by NVLink within a node and InfiniBand between nodes. We compare tensor parallelism (TP8) with tensor and expert parallelism (TEP8) on two topologies, two nodes of four GPUs and four nodes of two GPUs. We use synthetic requests of random tokens. Spreading the GPUs over four nodes slows decode steps by 10--17\% and long prefill passes by up to 66\%. We estimate how long each step spends communicating by timing its all-reduces in isolation with \texttt{nccl-tests} and adding them up. By this estimate, communication takes about a quarter of a decode step on two nodes, a third on four nodes, and about half of a long prefill pass. The estimate accounts for all of the extra time on four nodes in decode, but only two thirds to four fifths of it in prefill, depending on the NCCL baseline. TEP8 is 8--11\% slower than TP8 in decode, consistent with its busiest GPU reading extra experts, but slightly faster in prefill.
+\end{abstract}
+
+\section{Problem definition and Design Space}
+
+This project initially targeted Kimi K3: 2.8T parameters, 896 experts with 16 active per token, $\sim$104B active parameters, MXFP4 expert weights, and hybrid attention (69 fixed-state KDA layers, 24 MLA layers), running across multiple GPUs and nodes. However, K3's 1.56\,TB checkpoint does not fit in the 8 H100 GPUs (8 $\times$ 94\,GB = 752\,GB) that one job can use on Kuma, the cluster available to us, so we work on GLM-5.3-Flash instead. Although GLM-5.3-Flash fits on one 4-GPU node, it leaves only about 3 GB of cache per GPU, so we spread it over 8 GPUs on 2 or 4 nodes. The design space shrinks accordingly, from 32 GPUs on 8$\times$4 and 16$\times$2 nodes to 8 GPUs on 2$\times$4 and 4$\times$2, with layouts TP8 and TEP8. The pipeline layouts TP4$\times$PP2 and TP2$\times$PP4 are on hold, because vLLM does not run pipeline parallelism for this model (Section~\ref{sec:pp}).
+
+\subsection{Response to proposal feedback}
+\begin{itemize}
+\item \emph{How do we decide whether a kernel is compute- or bandwidth-bound?} Without profiler counters on Kuma, we combine an analytical roofline, measured kernel times and a scaling check (Section~\ref{sec:bound}).
+\item \emph{$t_\text{step}$ is an upper bound: how do we account for overlap?} From the kernel timeline of each step we split the step into exclusive and overlapped time, so the parts add up to the measured step (Section~\ref{sec:overlap}).
+\end{itemize}
+
+\section{Questions and hypotheses}
+
+\subsection{H1: prefill and decode are limited by different resources}
+\begin{description}[noitemsep]
+\item[Insight:] A prefill pass reuses each weight for all of its tokens, while a decode step uses it for one token per request. Recomputed for GLM-5.3-Flash (8 of 288 experts, FP8 weights), the roofline of Section~\ref{sec:bound} puts dense layers above the ridge from about 330--430 tokens, but routed experts only from about 12--16K tokens, beyond our 8192-token pass limit unless the achievable FP8 peak is under about 1\,PFLOP/s. We therefore expect prefill at our pass sizes to be compute-bound in its dense layers only, and decode to be limited by memory traffic and communication.
+\item[Experiment:] T1 (pass-size sweep), T2 (kernel traces and roofline classification) and T3 (co-location).
+\item[Status:] partly tested, not falsified so far. Batch-1 decode reaches about 10\% of peak HBM bandwidth, well under the proposal's 50\% threshold, and a 512-token prompt joining a decode batch raises the experts read per layer from 46 to 205 and the step from 14--17 to 122--132\,ms (Sections~\ref{sec:decode} and~\ref{sec:prefill}). The third criterion, whether expert kernels are compute-bound at 512 tokens, awaits T2; T3 is planned.
+\end{description}
+
+\subsection{H2: no single layout is fastest everywhere}
+\begin{description}[noitemsep]
+\item[Insight:] TP8 and TEP8 should run the same all-reduces, but under TEP8 each layer waits for the GPU holding the most activated experts, which should cost most at small batches. The topology sets how much of each all-reduce crosses nodes.
+\item[Experiment:] T1, T4 (layout $\times$ topology grid) and T5 (real prompts).
+\item[Status:] partly tested for TP8 and TEP8, stuck for the pipeline layouts (Section~\ref{sec:pp}). 2$\times$4 is faster than 4$\times$2 in decode and in prefill from 2048 tokens, and the two tie at 512 tokens. TP8 is faster in decode and TEP8 slightly faster in prefill (Sections~\ref{sec:decode} and~\ref{sec:prefill}), so no layout wins everywhere so far. T4 and T5 are planned.
+\end{description}
+
+\section{Methodology}
+\subsection{Platform and measurement protocol}
+Kuma H100 nodes come with 4 GPUs, NVLink within the node and two 200\,Gb/s InfiniBand NICs. vLLM starts from a pinned image (\texttt{glm53-flash}, CUDA 12.9), using CUDA graphs, \texttt{max-num-batched-tokens}=8192, \texttt{max-num-seqs}=128 and \texttt{max-model-len}=34816. The server runs text only (image and video inputs disabled), without prefix caching or MTP speculative decoding, and with a BF16 KV cache and FlashInfer autotuning off, as vLLM's recipe prescribes for Hopper. All-reduces use plain NCCL: FlashInfer's all-reduce (which expects multi-node NVLink), vLLM's symmetric-memory all-reduce (which deadlocks across nodes) and all-reduce--RMSNorm fusion are disabled. For each combination of batch size, input length and output length, the benchmark client (\texttt{vllm bench serve}) first sends one batch of warm-up requests of that shape, then measures several batches while keeping as many requests in flight as the batch size. A run is one job, with its own server start and set of nodes, and we repeat each configuration in 3 runs (4 for TEP8 on 2$\times$4 in prefill). We report the median over runs of each run's median step time, with the minimum and maximum over runs as error bars. With 3 runs this range holds the true median with probability 0.75, and non-overlapping ranges arise by chance with probability 0.1 (0.06 for 3 against 4). Decode results so far come from preliminary runs at batch 1 and 8 with 512 input and 128 output tokens. No run shared its nodes with another job when it started or ended. Some configurations repeated on the same nodes, so their ranges leave out node-to-node variation: all four TEP8 2$\times$4 prefill runs ran on kh[021,078], two of the three TP8 2$\times$4 prefill runs on kh[021,030], and the three TEP8 4$\times$2 prefill runs on kh011--013 plus one other node.
+
+\subsection{Classifying kernels as compute or bandwidth-bound}\label{sec:bound}
+A kernel family $k$ (dense projections, routed experts, shared expert, KDA, MLA with its indexer, norms), in the absence of counters, is categorized through three steps.
+\begin{enumerate}
+\item \emph{Analytical roofline}. We compute the FLOPs $F_k(T)$ and HBM bytes $Q_k(T)$ per GPU from the model's published configuration and the layout, and compare the intensity $F_k/Q_k$ with the ridge $R=P/B$ of the roofline model~\cite{roofline}. Here $B=2.28$\,TB/s is the read bandwidth we measured on one GPU by summing a 4\,GiB array, and $P$ will come from an FP8 matrix-multiplication benchmark, not run yet. Until then we estimate it from the datasheet's dense FP8 peaks of 1.5--2.0\,PFLOP/s~\cite{h100ds}, giving $R\approx660$--870\,FLOP/B; the achievable peak, and with it $R$, will be lower.
+\item \emph{Utilization}. Kernel times $t_k$ are measured via Nsight Systems CUDA trace, which can be used on Kuma in the absence of GPU metrics, or via vLLM's PyTorch profiler, one rank per node. With $u_c=F_k/(t_kP)$ and $u_m=Q_k/(t_kB)$, the kernel is compute-bound if $u_c>u_m$, bandwidth-bound if $u_m>u_c$, and \emph{latency-bound} if both are below 0.3.
+\item \emph{Scaling check} (T2). The execution time of a weight-read-bound kernel is almost constant in $T$, while a compute-bound one scales linearly. Steady-state NVML GPM samples (DRAM and tensor activity, 1\,s) validate the measurement. They are calibrated with a copy (81\% DRAM activity at 2.0\,TB/s), a read-only sum (93\% at 2.28\,TB/s) and a BF16 matrix multiplication. Each sample averages over the whole GPU and over 1\,s, about a hundred decode steps, so it gives the average bandwidth of a step, not that of its memory-bound kernels.
+\end{enumerate}
+
+\subsection{Accounting for overlap}\label{sec:overlap}
+The proposal breaks a step down as
+
+\begin{equation}
+    t_{\text{step}} = t_{\text{comp}} + t_{\text{HBM}} + t_{\text{intra}} + t_{\text{inter}} + t_{\text{CPU}}
+    \label{eq:step}
+\end{equation}
+If each class is timed on its own, this sum overstates the step when kernels overlap. From the T2 traces we therefore build, for each step, the set of intervals $S_i$ in which each class $i$ runs: compute-bound, HBM-bound and latency-bound kernels (Section~\ref{sec:bound}), NCCL kernels, and the gaps between kernels (exposed $t_\text{CPU}$). Each moment goes to one class, compute and HBM first, so communication counts only when nothing else runs and the exclusive times sum exactly to the measured step. The overlap $O=\sum_i|S_i|-|\bigcup_i S_i|$ is reported separately. For TP8, whose NCCL kernels run on the compute stream, $O$ should be near zero unless the shared experts' auxiliary stream or asynchronous CPU scheduling overlaps them; a large $O$ would contradict the no-overlap assumption of our communication estimate. NCCL kernel time also includes waiting for the slowest rank, so we take the shortest time across the traced ranks as the transfer time and the rest as wait. For TP8 and TEP8, every all-reduce is one NCCL kernel over all 8 GPUs, so the trace gives only the total communication time: $t_\text{intra}$ and $t_\text{inter}$ cannot be separated for these layouts.
+
+\subsection{Tests} 
+\begin{itemize}[noitemsep]
+\item \textbf{T1, pass-size sweep (H1):} batch 1 and output 1 at 512 to 8192 tokens, so each prompt is one pass; the step time comes from vLLM's per-step log.
+\item \textbf{T2, kernel classification and breakdown (H1):} traces at T1's pass sizes and at decode batches 1, 8, 32 and 128, for TP8 and TEP8 on 2$\times$4, analysed as in Sections~\ref{sec:bound} and~\ref{sec:overlap}.
+\item \textbf{T3, co-location (H1):} 16-, 64- and 256-token prompts join a steady decode batch of 1 or 8; we compare each mixed step with the decode-only steps and a standalone prefill of the same size, and predict its extra time from the extra distinct experts it reads (25\,MB each, split over 8 GPUs, at 2.28\,TB/s). \emph{Falsified if} a 16- to 64-token prompt adds under half the predicted time.
+\item \textbf{T4, layout $\times$ topology grid (H2):} the proposal's batch $\times$ input $\times$ output grid for TP8 and TEP8 on both topologies, on different node sets where possible. The cache pool (3.44M tokens under TP8, 3.41M under TEP8) rules out batch 128 with 32K inputs.
+\item \textbf{T5, real prompts (H2):} the proposal's SPEED-Bench rerun at T4's extremes, with router logging to compare the experts read and the TEP imbalance against random tokens.
+\item \textbf{T6, communication estimate (all).} \texttt{nccl-tests} all-reduce, all-gather, reduce-scatter and send/receive from 8\,B to 128\,MiB, inside a node, across a node pair and across all 8 GPUs. The time of each collective is interpolated log-log at its message size and summed per pass, using the schedule read from vLLM's model code (2 all-reduces per layer, 90 per pass, the same for TP8 and TEP8), then compared with the measured step and with the NCCL kernel times from T2. To compare topologies we fit the Hockney model $t=\alpha+n/\beta$~\cite{hockney} to the all-reduce time $t$ of an $n$-byte message: the small-message overhead $\alpha$ from 8\,B to 64\,KiB, and the bandwidth $\beta$ (message size over time) from 8 to 128\,MiB.
+\end{itemize}
+
+\section{Results, progress and milestones}
+
+\subsection{Progress against the proposal}
+
+The proposal set milestones 1--4, the communication baseline and the per-layout communication estimates for this report.
+\begin{enumerate}[noitemsep]
+\item \textbf{Allocation:} changed. We run on SCITAS Kuma.
+\item \textbf{Environment:} done. A pinned x86 vLLM image (CUDA 12.9) and SLURM scripts.
+\item \textbf{Communication baseline and estimates:} done for 8 GPUs. \texttt{nccl-tests} on 2$\times$4 and 4$\times$2 (T6), and communication estimates for TP8 and TEP8.
+\item \textbf{Bring-up:} mostly done. TP8 and TEP8 serve on both topologies, router logging works, and we have a first decode and prefill baseline, the cache pool size and the HBM bandwidth.
+\end{enumerate}
+
+\subsection{Decode step}\label{sec:decode}
+
+Figure~\ref{fig:decode} shows the decode step time of TP8 and TEP8 on both topologies at batch 1 and 8, and Figure~\ref{fig:throughput} the output throughput at batch 8. Step times agree within 6\% across runs. Batch 8 steps take 44--55\% longer than batch 1, as they touch about 6$\times$ more distinct experts (46 instead of 8 per layer, Table~\ref{tab:routing}) and their all-reduce messages are 8$\times$ larger. TP8 on 2$\times$4 is the fastest configuration, and TEP8 is 8--11\% slower than TP8. TPOT is 2--3\% above the step time and ranks the configurations the same way. 2$\times$4 also gives the highest throughput, consistent with its faster all-reduces (Section~\ref{sec:nccl}).
+
+Our communication estimate (T6) attributes 26--28\% of a TP8 decode step to communication on 2$\times$4 and 36--37\% on 4$\times$2 (Figure~\ref{fig:commshare} shows batch 1). Moving from 2$\times$4 to 4$\times$2 adds 1.6\,ms to a TP8 step against 1.7\,ms estimated, so the extra inter-node all-reduce time accounts for the topology gap in decode. If TEP8 runs the same collectives as TP8, as vLLM's code suggests, its 8--11\% penalty matches the extra experts its busiest GPU reads: 1.6 more per layer than the average at batch 1 and 3.2 at batch 8 (Table~\ref{tab:routing}). The absolute penalty grows alike, from 0.8--0.9 to 1.5\,ms, or 11--14\,\textmu s per extra expert and MoE layer, close to the 11\,\textmu s needed to read one 25\,MB FP8 expert at 2.28\,TB/s. GPU DRAM activity averages 4--6\% over each measured window, of which engine steps fill only 31--42\%; during the steps it is 10--11\% at batch 1 and 15--19\% at batch 8, far from saturation.
+
+\begin{figure}[!htbp]
+\centering
+\begin{subfigure}[t]{0.32\linewidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    ybar, bar width=6pt, width=\linewidth, height=4.6cm, ymin=0, ymax=22,
+    ylabel={Decode step time (ms)},
+    symbolic x coords={TP8 2x4, TEP8 2x4, TP8 4x2, TEP8 4x2},
+    xtick=data,
+    xticklabels={{TP8\\2$\times$4},{TEP8\\2$\times$4},{TP8\\4$\times$2},{TEP8\\4$\times$2}},
+    xticklabel style={align=center, font=\scriptsize},
+    yticklabel style={font=\scriptsize},
+    ylabel style={font=\small},
+    enlarge x limits=0.15,
+    legend style={at={(0.5,1.02)}, anchor=south, legend columns=-1, font=\scriptsize, /tikz/every even column/.append style={column sep=0.2cm}},
+    area legend,
+    legend image code/.code={\draw[#1] (0cm,-0.1cm) rectangle (0.2cm,0.1cm);},
+    nodes near coords,
+    nodes near coords style={font=\tiny, rotate=90, anchor=west, /pgf/number format/.cd, fixed, precision=1},
+    error bars/y dir=both, error bars/y explicit,
+]
+\addplot+[error bars/.cd, y dir=both, y explicit]
+table[col sep=comma, x=cfg, y=med, y error plus=plus, y error minus=minus] {
+cfg,med,plus,minus
+TP8 2x4,9.45,0.04,0.07
+TEP8 2x4,10.24,0.12,0.00
+TP8 4x2,11.01,0.22,0.43
+TEP8 4x2,11.94,0.00,0.23
+};
+\addplot+[error bars/.cd, y dir=both, y explicit]
+table[col sep=comma, x=cfg, y=med, y error plus=plus, y error minus=minus] {
+cfg,med,plus,minus
+TP8 2x4,14.31,0.03,0.01
+TEP8 2x4,15.84,0.05,0.07
+TP8 4x2,15.90,0.26,0.46
+TEP8 4x2,17.41,0.11,0.21
+};
+\legend{Batch 1, Batch 8}
+\end{axis}
+\end{tikzpicture}
+\caption{Median step time}
+\label{fig:decode}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.32\linewidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    ybar, bar width=10pt, width=\linewidth, height=4.6cm, ymin=0, ymax=560,
+    ylabel={Output throughput (tokens/s)},
+    symbolic x coords={TP8 2x4, TEP8 2x4, TP8 4x2, TEP8 4x2},
+    xtick=data,
+    xticklabels={{TP8\\2$\times$4},{TEP8\\2$\times$4},{TP8\\4$\times$2},{TEP8\\4$\times$2}},
+    xticklabel style={align=center, font=\scriptsize},
+    yticklabel style={font=\scriptsize},
+    ylabel style={font=\small},
+    enlarge x limits=0.15,
+    nodes near coords,
+    nodes near coords style={font=\tiny, rotate=90, anchor=west, /pgf/number format/.cd, fixed, precision=0},
+]
+\addplot+[error bars/.cd, y dir=both, y explicit]
+table[col sep=comma, x=cfg, y=med, y error plus=plus, y error minus=minus] {
+cfg,med,plus,minus
+TP8 2x4,441,18,13
+TEP8 2x4,413,10,7
+TP8 4x2,394,6,5
+TEP8 4x2,364,2,4
+};
+\end{axis}
+\end{tikzpicture}
+\caption{Output throughput at batch 8, harmonic mean over runs}
+\label{fig:throughput}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.32\linewidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    ybar stacked, bar width=10pt, legend cell align={left}, width=\linewidth, height=4.6cm, ymin=0, ymax=100,
+    ylabel={Share of step time (\%)},
+    symbolic x coords={TP8 2x4, TEP8 2x4, TP8 4x2, TEP8 4x2},
+    xtick=data,
+    xticklabels={{TP8\\2$\times$4},{TEP8\\2$\times$4},{TP8\\4$\times$2},{TEP8\\4$\times$2}},
+    xticklabel style={align=center, font=\scriptsize},
+    yticklabel style={font=\scriptsize},
+    ylabel style={font=\small},
+    enlarge x limits=0.15,
+    legend style={at={(0.5,1.02)}, anchor=south, legend columns=1, font=\scriptsize, /tikz/every even column/.append style={column sep=0.2cm}},
+    area legend,
+    legend image code/.code={\draw[#1] (0cm,-0.1cm) rectangle (0.2cm,0.1cm);},
+]
+\addplot coordinates {(TP8 2x4,26) (TEP8 2x4,24) (TP8 4x2,37) (TEP8 4x2,34)};
+\addplot coordinates {(TP8 2x4,74) (TEP8 2x4,76) (TP8 4x2,63) (TEP8 4x2,66)};
+\legend{Communication estimate, Remainder}
+\end{axis}
+\end{tikzpicture}
+\caption{Estimated communication share at batch 1}
+\label{fig:commshare}
+\end{subfigure}
+\caption{Decode results (error bars: min--max over runs).}
+\label{fig:decoderow}
+\end{figure}
+
+\subsection{Prefill step}\label{sec:prefill}
+
+Figure~\ref{fig:prefill} shows the prefill step time of TP8 and TEP8 for passes of 512 to 8192 tokens on each topology, next to our communication estimate (T6). The ranges over runs are within 3\% from 2048 tokens and up to 10\% at 512. At 512 tokens the two topologies take about the same time. From 2048 tokens, 4$\times$2 takes 1.36--1.66$\times$ as long as 2$\times$4, and every 4$\times$2 run is slower than every 2$\times$4 run, so 2$\times$4 is the better topology for prefill. TTFT is 3--6\% above the prefill step and ranks them the same way. TEP8 beats TP8 in every prefill run on 2$\times$4 (by 11\% at 512 tokens, under 1\% at 8192) and at 512 and 2048 tokens on 4$\times$2, though all TEP8 2$\times$4 runs used the same two nodes and the decode runs' 512-token prompts differ by under 3\%.
+
+The estimate covers communication only, so the gap to a measured bar is everything else: compute, HBM traffic, kernel launches and waiting. From 2048 tokens, the estimated communication is 44--46\% of the step on 2$\times$4 and 50--53\% on 4$\times$2. The remainder stays at 80--110\,ms up to 2048 tokens, a fixed cost per pass that T2 should explain, then grows to about 255\,ms at 8192 tokens on 2$\times$4. On 4$\times$2 it is 95--100\,ms larger at 8192 tokens although the computation is the same: 4$\times$2 adds 293\,ms to a TP8 step at 8192 tokens against 199\,ms estimated, so the estimate misses part of the inter-node cost of large messages. This uses the faster of our two clean 4$\times$2 NCCL baselines, which shared three nodes with another job; the other gives 231\,ms, so the estimate covers 68--79\% of the gap.
+
+\begin{figure}[!htbp]
+\centering
+\pgfplotslegendfromname{prefilllegend}\par\smallskip
+\begin{subfigure}[t]{0.49\linewidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    ybar, bar width=6pt, width=\linewidth, height=4.6cm, ymin=0, ymax=920,
+    symbolic x coords={512, 2048, 4096, 8192},
+    xtick=data, xlabel={Pass tokens}, xlabel style={font=\small},
+    xticklabel style={font=\scriptsize}, yticklabel style={font=\scriptsize},
+    ylabel={Prefill step time (ms)}, ylabel style={font=\small},
+    enlarge x limits=0.15,
+    legend to name=prefilllegend,
+    legend style={legend columns=-1, font=\scriptsize, /tikz/every even column/.append style={column sep=0.3cm}},
+    area legend,
+    legend image code/.code={\draw[#1] (0cm,-0.1cm) rectangle (0.2cm,0.1cm);},
+    nodes near coords,
+    nodes near coords style={font=\tiny, rotate=90, anchor=west, /pgf/number format/.cd, fixed, precision=0},
+    error bars/y dir=both, error bars/y explicit,
+]
+\addplot+[error bars/.cd, y dir=both, y explicit]
+table[col sep=comma, x=cfg, y=med] {
+cfg,med
+512,31
+2048,68
+4096,111
+8192,200
+};
+\addplot+[error bars/.cd, y dir=both, y explicit]
+table[col sep=comma, x=cfg, y=med, y error plus=plus, y error minus=minus] {
+cfg,med,plus,minus
+512,138,2,11
+2048,152,1,3
+4096,254,0,1
+8192,456,1,0
+};
+\addplot+[error bars/.cd, y dir=both, y explicit]
+table[col sep=comma, x=cfg, y=med, y error plus=plus, y error minus=minus] {
+cfg,med,plus,minus
+512,124,1,2
+2048,147,1,2
+4096,250,2,2
+8192,453,2,2
+};
+\legend{Communication estimate, TP8, TEP8}
+\end{axis}
+\end{tikzpicture}
+\caption{2$\times$4}
+\label{fig:prefill24}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.49\linewidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    ybar, bar width=6pt, width=\linewidth, height=4.6cm, ymin=0, ymax=920,
+    symbolic x coords={512, 2048, 4096, 8192},
+    xtick=data, xlabel={Pass tokens}, xlabel style={font=\small},
+    xticklabel style={font=\scriptsize}, yticklabel style={font=\scriptsize},
+    yticklabels={},
+    enlarge x limits=0.15,
+    nodes near coords,
+    nodes near coords style={font=\tiny, rotate=90, anchor=west, /pgf/number format/.cd, fixed, precision=0},
+    error bars/y dir=both, error bars/y explicit,
+]
+\addplot+[error bars/.cd, y dir=both, y explicit]
+table[col sep=comma, x=cfg, y=med] {
+cfg,med
+512,32
+2048,104
+4096,201
+8192,399
+};
+\addplot+[error bars/.cd, y dir=both, y explicit]
+table[col sep=comma, x=cfg, y=med, y error plus=plus, y error minus=minus] {
+cfg,med,plus,minus
+512,136,6,7
+2048,207,1,2
+4096,386,5,4
+8192,750,12,5
+};
+\addplot+[error bars/.cd, y dir=both, y explicit]
+table[col sep=comma, x=cfg, y=med, y error plus=plus, y error minus=minus] {
+cfg,med,plus,minus
+512,123,2,2
+2048,201,1,1
+4096,382,5,4
+8192,751,11,5
+};
+\end{axis}
+\end{tikzpicture}
+\caption{4$\times$2}
+\label{fig:prefill42}
+\end{subfigure}
+\caption{Measured prefill step time against the communication estimate, for different pass tokens (error bars: min--max over runs).}
+\label{fig:prefill}
+\end{figure}
+
+
+\subsection{NCCL all-reduce}\label{sec:nccl}
+
+2$\times$4 beats 4$\times$2 on every measure in Table~\ref{tab:nccl}: a 128\,MiB all-reduce takes less than half as long, the small-message overhead is 40\% lower and the fitted bandwidth 2.3$\times$ higher, plausibly because with 4 GPUs per node more of each all-reduce stays on NVLink. Each measure matters for a different phase: a decode all-reduce carries 8--64\,KiB (1 to 8 tokens of 4096 BF16 values), where the fixed overhead is about half or more of the time, while each all-reduce of a 2048--8192-token prefill pass carries 16--64\,MiB, where the bandwidth dominates.
+
+
+
+
+\subsection{Expert routing}
+
+As we increase the amount of pass tokens, distinct experts are higher. With 1 token only 8 experts are active, so some GPUs hold several of them and others none; with thousands of tokens nearly all 288 are used and load evens out. Imbalance is the number of distinct active experts on the busiest GPU, with the experts spread over the 8 GPUs as TEP8 places them, divided by the average per GPU.
+
+\begin{table}[!htbp]
+\centering
+\small
+\begin{minipage}[t]{0.54\linewidth}\centering
+\begin{tabular}{lccc}
+\toprule
+Topology & 128\,MiB (ms) & $\beta$ (GB/s) & $\alpha$ (\textmu s) \\
+\midrule
+2$\times$4 & 4.2      & 34     & 21 \\
+4$\times$2 & 8.8--9.6 & 14--15 & 35 \\
+\bottomrule
+\end{tabular}
+\caption{NCCL all-reduce over 8 GPUs, two runs per topology: time for 128\,MiB, fitted bandwidth $\beta$ and small-message overhead $\alpha$ (T6).}
+\label{tab:nccl}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.42\linewidth}\centering
+\begin{tabular}{rrr}
+\toprule
+Pass tokens & Distinct experts & Imbalance \\
+\midrule
+1    & 8   & 2.57 \\
+8    & 46  & 1.55 \\
+512  & 209 & 1.12 \\
+3074 & 269 & 1.04 \\
+\bottomrule
+\end{tabular}
+\caption{Expert routing on the TP8 2$\times$4 router run: distinct experts (of 288) per MoE layer and pass, averaged over passes and layers.}
+\label{tab:routing}
+\end{minipage}
+\end{table}
+
+\section{Challenges}
+\begin{itemize}[noitemsep]
+\item \textbf{Running on SCITAS: no hardware counters.} Kuma only enables GPU performance counters for admins: Nsight Compute fails with \texttt{ERR\_NVGPUCTRPERM}, and Nsight Systems rejects \texttt{-{}-gpu-metrics-device}. Section~\ref{sec:bound} describes how we classify kernels without them.
+\item \textbf{Pipeline parallelism does not run for this model.}\label{sec:pp} TP4$\times$PP2 fails at model load. PP layouts would need a vLLM patch, so we leave them out for now.
+\item \textbf{Node kh026 slows large transfers.} All 5 prefill runs containing kh026 took a long time, whereas all 13 runs without kh026 were fast (TP8 2$\times$4 at 8192 tokens: 886--897 ms vs.\ 456--457 ms). The difference increases with the size of the pass and does not exist for 512 tokens. The only NCCL baseline which ran 2.6--2.8$\times$ slower contained kh026, whose links reported full speed. We leave out the 5 prefill runs, one preliminary decode run that also included kh026, and that NCCL baseline.
+\item \textbf{Serve jobs sometimes hang until the time limit.} 8 out of 35 repeating jobs hung until the time limit without writing any measurement: 6 out of 17 on 4$\times$2 and 2 out of 18 on 2$\times$4. The one hung log we inspected stops at the first of 35 CUDA graph captures during startup, and there is a constant set of GPUs running at 100\% utilization, whereas others are idle. No NCCL error warnings are present, and no one machine is the reason for this problem.
+\end{itemize}
+
+\section{Planning}
+
+\textbf{Reprioritization} (1) T2 (kernel traces, roofline, overlap), because it decides H1 and Eq.~\eqref{eq:step}. (2) T3 (co-location). (3) T4 (grid) and T5 (real prompts).
+ 
+\begin{enumerate}[noitemsep]
+\item \textbf{Nov.\ 12--19:} FP8 GEMM ceiling, T2 traces on 2$\times$4 (TP8, TEP8), expert-kernel benchmark (512 to 8K tokens), T3 co-location test with 16- to 256-token prompts
+\item \textbf{Nov.\ 19--Dec.\ 2:} T4 grid on 2$\times$4, then 4$\times$2, including T5 real prompts
+\item \textbf{Dec.\ 3--10:} Eq.~\eqref{eq:step} breakdown per phase, error analysis of the communication estimate, poster
+\item \textbf{Dec.\ 11--20:} final report
+\end{enumerate}
+ 
+\textbf{Final goal.} It is unchanged in substance: per-phase breakdowns of Eq.~\eqref{eq:step} and the fastest layout per regime, for GLM-5.3-Flash on 8 GPUs over two topologies.
+
+\newpage
+
+\begin{thebibliography}{9}
+\bibitem{roofline} S. Williams, A. Waterman, and D. Patterson, ``Roofline: An insightful visual performance model for multicore architectures,'' \textit{Commun. ACM}, vol. 52, no. 4, pp. 65--76, 2009.
+\bibitem{h100ds} NVIDIA, ``NVIDIA H100 Tensor Core GPU,'' datasheet, 2023. [Online]. Available: \url{https://www.nvidia.com/en-us/data-center/h100/}
+\bibitem{hockney} R. W. Hockney, ``The communication challenge for MPP: Intel Paragon and Meiko CS-2,'' \textit{Parallel Computing}, vol. 20, no. 3, pp. 389--398, 1994.
+\end{thebibliography}
+
+\end{document}
