@@ -4,6 +4,8 @@
 #   sbatch --nodes=4 --gres=gpu:2 slurm/serve.sbatch TP4xPP2
 #   SWEEP=grid sbatch --time=06:00:00 slurm/serve.sbatch TP8   # then run benchmarks/sweep.py
 #   ROUTER_LOG=1 SWEEP=smoke sbatch slurm/serve.sbatch TP8     # expert routing only: eager, timings invalid
+#   NSYS=1 SWEEP=trace sbatch slurm/serve.sbatch TP8           # Nsight Systems CUDA trace of each measured run
+#   TORCH_PROFILE=1 SWEEP=trace sbatch slurm/serve.sbatch TP8  # PyTorch profiler trace per rank instead
 # Layouts: TP8, TEP8, TP4xPP2, TP2xPP4. Total GPUs must be 8 (cs471 QoS limit).
 #SBATCH --job-name=moe-serve
 #SBATCH --account=cs471
@@ -56,6 +58,20 @@ export SERVE_ARGS="$MODEL --revision $MODEL_REVISION $PAR \
 # Sweeps log every engine step: the batch it carried and its duration.
 [[ -n ${SWEEP:-} ]] && SERVE_ARGS+=" --enable-logging-iteration-details"
 
+# Nsight Systems: every vllm serve runs under nsys, which records nothing until a
+# worker calls cudaProfilerStart (the bench client's /start_profile). Each measured
+# run becomes one report per node, cut at NSYS_ITERS engine steps.
+if [[ -n ${NSYS:-} ]]; then
+    [[ -n ${SWEEP:-} ]] || { echo "NSYS needs SWEEP to generate requests"; exit 1; }
+    # Only the nsys path: the module's environment (CC=nvc, CUDA paths) would reach the
+    # container and break FlashInfer's JIT builds.
+    NVHPC_ROOT=$(set +u; module load "$NVHPC_MODULE" >/dev/null 2>&1; echo "$NVHPC_ROOT")
+    export NSYS_BIN=$NVHPC_ROOT/Linux_x86_64/24.7/profilers/Nsight_Systems/bin/nsys
+    [[ -x $NSYS_BIN ]] || { echo "nsys not found at $NSYS_BIN"; exit 1; }
+    export APPTAINER_BIND=/ssoft${APPTAINER_BIND:+,$APPTAINER_BIND}
+    SERVE_ARGS+=" --profiler-config {\"profiler\":\"cuda\",\"max_iterations\":${NSYS_ITERS:-50}}"
+fi
+
 # Kuma nodes talk over InfiniBand, not NVLink. FlashInfer all-reduce auto-selects
 # its multi-node NVLink backend, so use NCCL. The symmetric memory rendezvous
 # deadlocks across nodes: ranks 3 and 7 pass it, the rest block until the 30 min
@@ -70,7 +86,16 @@ echo "layout=$LAYOUT nodes=${NODES[*]} gpus/node=$SLURM_GPUS_ON_NODE"
 mkdir -p "$SLURM_SUBMIT_DIR/logs"
 
 # The -router suffix keeps eager timings out of analysis/predict_comm.py.
-SWEEP_OUT=$SLURM_SUBMIT_DIR/results/sweeps/$SLURM_JOB_ID-$LAYOUT-${SLURM_NNODES}x$SLURM_GPUS_ON_NODE${ROUTER_LOG:+-router}
+# -nsys and -torchprof likewise: profiled timings are perturbed.
+export SWEEP_OUT=$SLURM_SUBMIT_DIR/results/sweeps/$SLURM_JOB_ID-$LAYOUT-${SLURM_NNODES}x$SLURM_GPUS_ON_NODE${ROUTER_LOG:+-router}${NSYS:+-nsys}${TORCH_PROFILE:+-torchprof}
+# PyTorch profiler (CUPTI kernel activity, no GPU counters): each worker writes its
+# own trace of the measured run, cut at PROFILE_ITERS engine steps, CPU stacks off.
+# Started inside every worker, so unlike nsys it does not depend on following
+# vLLM's process tree.
+if [[ -n ${TORCH_PROFILE:-} ]]; then
+    [[ -n ${SWEEP:-} && -z ${NSYS:-} ]] || { echo "TORCH_PROFILE needs SWEEP and excludes NSYS"; exit 1; }
+    SERVE_ARGS+=" --profiler-config {\"profiler\":\"torch\",\"torch_profiler_dir\":\"$SWEEP_OUT/torch\",\"torch_profiler_with_stack\":false,\"ignore_frontend\":true,\"max_iterations\":${PROFILE_ITERS:-30}}"
+fi
 if [[ -n ${ROUTER_LOG:-} ]]; then
     export PYTHONPATH=$SLURM_SUBMIT_DIR/profiling/router_log${PYTHONPATH:+:$PYTHONPATH}
     export MOE_ROUTER_LOG_DIR=$SWEEP_OUT/router
@@ -99,12 +124,36 @@ srun --overlap --kill-on-bad-exit=1 bash -c '
     source "$SLURM_SUBMIT_DIR/slurm/env.sh"
     extra=""
     [[ $SLURM_NODEID != 0 ]] && extra="--headless"
-    vllm_exec vllm serve $SERVE_ARGS --node-rank $SLURM_NODEID $extra
+    prof=""
+    if [[ -n ${NSYS:-} ]]; then
+        mkdir -p "$SWEEP_OUT/nsys"
+        prof="$NSYS_BIN profile -t cuda,nvtx --cuda-graph-trace=node --trace-fork-before-exec=true
+            --capture-range=cudaProfilerApi --capture-range-end=repeat --sample=none --cpuctxsw=none
+            -o $SWEEP_OUT/nsys/$(hostname -s) --force-overwrite true"
+    fi
+    vllm_exec $prof vllm serve $SERVE_ARGS --node-rank $SLURM_NODEID $extra
 ' &
 SERVER=$!
 
+# Watchdog: about 1 in 4 startups hangs at the first CUDA graph capture until the
+# time limit (GPUs busy, no error). Healthy startups took 7-19 min, so past
+# STARTUP_TIMEOUT the job resubmits itself, same arguments and size, at most
+# MAX_RETRIES times, and exits.
+STARTUP_TIMEOUT=${STARTUP_TIMEOUT:-2700}
+RETRY=${RETRY:-0}
 until curl -sf "http://$MASTER_ADDR:$PORT/health" >/dev/null; do
     kill -0 $SERVER 2>/dev/null || { echo "server exited"; exit 1; }
+    if (( SECONDS > STARTUP_TIMEOUT )); then
+        echo "server not ready after ${SECONDS}s: startup hang (retry $RETRY)"
+        kill $SERVER 2>/dev/null || true
+        [[ -n ${GPM:-} ]] && kill $GPM 2>/dev/null
+        if (( RETRY < ${MAX_RETRIES:-2} )); then
+            RETRY=$((RETRY + 1)) sbatch --export=ALL --nodes="$SLURM_NNODES" \
+                --gres=gpu:"$SLURM_GPUS_ON_NODE" --time="$(squeue -h -j "$SLURM_JOB_ID" -o %l)" \
+                "$SLURM_SUBMIT_DIR/slurm/serve.sbatch" "$LAYOUT"
+        fi
+        exit 1
+    fi
     sleep 30
 done
 echo "server ready after ${SECONDS}s"
@@ -118,11 +167,13 @@ if [[ -n ${SWEEP:-} ]]; then
     vllm_exec python3 "$SLURM_SUBMIT_DIR/benchmarks/sweep.py" "$SWEEP" --layout "$LAYOUT" \
         --base-url "http://$MASTER_ADDR:$PORT" \
         --server-log "$SLURM_SUBMIT_DIR/logs/$SLURM_JOB_NAME-$SLURM_JOB_ID.out" \
-        --out "$SWEEP_OUT" \
+        --out "$SWEEP_OUT" ${NSYS:+--profile} ${TORCH_PROFILE:+--profile} \
         || echo "sweep failed"   # still shut the server down below
 fi
 
 log_node_sharing "$ENV_OUT"
+# nsys writes each report after its capture range closes; give the last one time.
+[[ -n ${NSYS:-} ]] && sleep 180
 
 # Keep the server up for interactive use when KEEP_ALIVE=1.
 [[ ${KEEP_ALIVE:-0} == 1 ]] && wait $SERVER

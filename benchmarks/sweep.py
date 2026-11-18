@@ -13,6 +13,10 @@ Sets:
     grid     batch x input x output, TTFT / TPOT / throughput (H2)
     prefill  pass sizes at batch 1 and output 1 (H1)
     smoke    two small grid points, to test the pipeline
+    trace    decode at batch 1 and 8, prefill at 512 and 8192 tokens (T2, with --profile)
+    t4       grid at output 128 only, plus the 8192-token prefill; its batch 1 and 8
+             decode points at 512 tokens and that prefill repeat the status report,
+             to check new runs against the old ones
     all      grid + prefill
 """
 
@@ -55,7 +59,9 @@ def points(matrix, which):
         matrix["batch_size"], matrix["input_length"], matrix["output_length"])]
     prefill = [(1, p, 1) for p in matrix["pass_size"]]
     sets = {"grid": grid, "prefill": prefill, "all": grid + prefill,
-            "smoke": [(1, 512, 128), (8, 512, 128)]}
+            "smoke": [(1, 512, 128), (8, 512, 128)],
+            "trace": [(1, 512, 128), (8, 512, 128), (1, 512, 1), (1, 8192, 1)],
+            "t4": [p for p in grid if p[2] == 128] + [(1, 8192, 1)]}
     # Cheapest first: a time-limited job finishes as many points as it can.
     return sorted(dict.fromkeys(sets[which]), key=lambda p: p[0] * (p[1] + p[2]))
 
@@ -65,7 +71,7 @@ def kv_cache_tokens(server_log):
     return int(match.group(1).replace(",", "")) if match else None
 
 
-def bench(args, batch, input_len, output_len, num_prompts, result=None):
+def bench(args, batch, input_len, output_len, num_prompts, result=None, profile=False):
     cmd = [
         "vllm", "bench", "serve", "--backend", "vllm", "--base-url", args.base_url,
         "--model", os.environ["MODEL"], "--dataset-name", "random",
@@ -75,6 +81,8 @@ def bench(args, batch, input_len, output_len, num_prompts, result=None):
         "--seed", str(args.seed), "--disable-tqdm",
         "--percentile-metrics", "ttft,tpot,itl,e2el", "--metric-percentiles", "50,90,99",
     ]
+    if profile:
+        cmd.append("--profile")
     if result:
         cmd += ["--save-result", "--result-dir", str(result.parent), "--result-filename", result.name,
                 "--metadata", f"layout={args.layout}", f"batch={batch}", "text=random"]
@@ -105,7 +113,7 @@ def run_point(args, out, writer, capacity, batch, input_len, output_len):
         waves = 4 if batch <= 8 else 3
         # The window analysis/gpm_windows.py averages GPU activity over.
         row["start_epoch"] = round(time.time(), 1)
-        run = bench(args, batch, input_len, output_len, max(waves * batch, 8), result)
+        run = bench(args, batch, input_len, output_len, max(waves * batch, 8), result, profile=args.profile)
         row["end_epoch"] = round(time.time(), 1)
         time.sleep(2)  # let the last iteration lines reach the log
         with args.server_log.open(errors="replace") as log:
@@ -131,12 +139,14 @@ def run_point(args, out, writer, capacity, batch, input_len, output_len):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("set", choices=["grid", "prefill", "smoke", "all"])
+    parser.add_argument("set", choices=["grid", "prefill", "smoke", "trace", "t4", "all"])
     parser.add_argument("--layout", required=True)
     parser.add_argument("--base-url", required=True)
     parser.add_argument("--server-log", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--profile", action="store_true",
+                        help="profile each measured run (server needs --profiler-config)")
     parser.add_argument("--point-timeout", type=int, default=3600)
     args = parser.parse_args()
 
