@@ -1,0 +1,224 @@
+"""Per-step breakdown of PyTorch-profiler traces from TORCH_PROFILE=1 serve runs (T2).
+
+    python analysis/trace_breakdown.py results/sweeps/<job>-<layout>-<NxG>-torchprof
+
+Each worker writes one trace per measured run (sweep point). A step is one vLLM
+`execute_context_<reqs>(<tokens>)_generation_<reqs>(<tokens>)` annotation on the
+CPU; each GPU kernel belongs to the step whose CPU window contains its launch call
+(matched by correlation id), so asynchronous execution cannot move it between steps.
+
+Per step and rank (milliseconds):
+    gpu_span   first kernel start to last kernel end
+    busy       union of all kernel intervals
+    nccl       union of NCCL kernels (all-reduce: transfer plus waiting for peers)
+    compute    union of the other kernels, then split by family (exclusive time:
+               compute first, so a moment counts once even if two kernels overlap)
+    overlap    nccl + compute - busy (Section "Accounting for overlap")
+    idle       gpu_span - busy: no kernel running (launch gaps, exposed CPU)
+Across ranks, per step: nccl_transfer sums, over the step's all-reduces, the shortest
+duration any rank saw for each (the transfer itself); nccl - nccl_transfer on a rank
+is time spent waiting for the others. compute_max and c_moe_max: the busiest rank.
+
+Writes <run>/trace_steps.csv (one row per step and rank) and <run>/trace_summary.csv
+(per sweep point: medians over steps of the per-step means and minima across ranks).
+"""
+
+import csv
+import gzip
+import json
+import re
+import statistics
+import sys
+from collections import defaultdict
+from pathlib import Path
+
+STEP = re.compile(r"execute_context_(\d+)\((\d+)\)_generation_(\d+)\((\d+)\)")
+FAMILIES = [  # first match wins; patterns on the lower-case kernel name
+    ("nccl", ("nccl",)),
+    # TP8 runs experts as Triton fused_moe; TEP8 as DeepGEMM grouped GEMMs.
+    ("moe", ("fused_moe", "moe_", "topk", "moe::", "expert", "grouped")),
+    # Before the norm pattern: mhc_pre_big_fuse_with_norm is a hyper-connection kernel.
+    ("hyper_connection", ("mhc", "sinkhorn")),
+    # Activation quantization, although some of these kernels' names say gemm.
+    ("quant_norm_act", ("quant", "scale_1x128", "norm", "act_and_mul", "silu")),
+    ("attention", ("mla", "attention", "flash", "gated_delta", "recurrent", "chunk_", "conv1d", "indexer",
+                   "kda", "sparse", "paged", "rotary", "rope")),
+    ("gemm", ("gemm", "nvjet", "cutlass", "cublas", "xmma", "sm90_", "dotprod", "splitkreduce")),
+]
+
+
+def family(name):
+    low = name.lower()
+    for fam, keys in FAMILIES:
+        if any(k in low for k in keys):
+            return fam
+    return "other"
+
+
+def union(intervals):
+    total, cur_s, cur_e = 0.0, None, None
+    for s, e in sorted(intervals):
+        if cur_e is None or s > cur_e:
+            if cur_e is not None:
+                total += cur_e - cur_s
+            cur_s, cur_e = s, e
+        else:
+            cur_e = max(cur_e, e)
+    return total + (cur_e - cur_s if cur_e is not None else 0.0)
+
+
+def exclusive_by_family(kernels):
+    """Split the union of non-NCCL kernel time between families; each moment once."""
+    points = sorted({t for k in kernels for t in (k[0], k[1])})
+    out = defaultdict(float)
+    order = [f for f, _ in FAMILIES] + ["other"]
+    for a, b in zip(points, points[1:]):
+        active = [k[2] for k in kernels if k[0] <= a and k[1] >= b]
+        if active:
+            out[min(active, key=order.index)] += b - a
+    return out
+
+
+def steps_of(trace_file):
+    events = json.load(gzip.open(trace_file))["traceEvents"]
+    steps = []
+    for e in events:
+        if e.get("cat") == "user_annotation" and (m := STEP.match(e["name"])):
+            ctx_reqs, ctx_tok, gen_reqs, gen_tok = map(int, m.groups())
+            steps.append({"ts": e["ts"], "end": e["ts"] + e["dur"], "ctx_reqs": ctx_reqs,
+                          "ctx_tokens": ctx_tok, "gen_reqs": gen_reqs, "kernels": []})
+    steps.sort(key=lambda s: s["ts"])
+    launch_ts = {e["args"]["correlation"]: e["ts"] for e in events
+                 if e.get("cat") in ("cuda_runtime", "cuda_driver") and "correlation" in e.get("args", {})}
+    starts = [s["ts"] for s in steps]
+    for e in events:
+        if e.get("cat") != "kernel":
+            continue
+        t = launch_ts.get(e["args"].get("correlation"))
+        if t is None:
+            continue
+        # The step whose CPU window contains the launch.
+        lo, hi = 0, len(steps) - 1
+        idx = None
+        while lo <= hi:
+            mid = (lo + hi) // 2
+            if starts[mid] <= t:
+                idx, lo = mid, mid + 1
+            else:
+                hi = mid - 1
+        if idx is not None and t <= steps[idx]["end"]:
+            steps[idx]["kernels"].append((e["ts"], e["ts"] + e["dur"], family(e["name"])))
+    rows = []
+    for i, s in enumerate(steps):
+        k = s["kernels"]
+        if not k:
+            continue
+        nccl = [(a, b) for a, b, f in k if f == "nccl"]
+        comp = [x for x in k if x[2] != "nccl"]
+        busy = union([(a, b) for a, b, _ in k])
+        n_u, c_u = union(nccl), union([(a, b) for a, b, _ in comp])
+        span = max(b for _, b, _ in k) - min(a for a, _, _ in k)
+        row = {"step": i, "ctx_reqs": s["ctx_reqs"], "ctx_tokens": s["ctx_tokens"], "gen_reqs": s["gen_reqs"],
+               "kernels": len(k), "nccl_kernels": len(nccl),
+               "gpu_span": span, "busy": busy, "nccl": n_u, "compute": c_u,
+               "overlap": n_u + c_u - busy, "idle": span - busy,
+               "_nccl_durs": [b - a for a, b in sorted(nccl)]}
+        for fam, t in exclusive_by_family(comp).items():
+            row[f"c_{fam}"] = t
+        rows.append({key: round(v / 1e3, 4) if isinstance(v, float) else v for key, v in row.items()})
+        rows[-1]["_nccl_durs"] = [d / 1e3 for d in row["_nccl_durs"]]
+    return rows
+
+
+def main():
+    run = Path(sys.argv[1])
+    traces = defaultdict(list)                        # rank -> files in time order
+    for f in sorted((run / "torch").glob("*.pt.trace.json.gz")):
+        rank = int(re.search(r"_rank(\d+)\.", f.name).group(1))
+        traces[rank].append(f)
+    with (run / "summary.csv").open() as f:
+        points = sorted(csv.DictReader(f), key=lambda r: float(r["start_epoch"]))
+    names = [f"b{p['batch']}_i{p['input_len']}_o{p['output_len']}" for p in points]
+
+    all_rows = []
+    for rank, files in sorted(traces.items()):
+        files.sort(key=lambda f: int(f.name.split(".")[1]))
+        if len(files) != len(names):
+            raise SystemExit(f"rank {rank}: {len(files)} traces for {len(names)} sweep points")
+        for point, f in zip(names, files):
+            for row in steps_of(f):
+                all_rows.append({"point": point, "rank": rank, **row})
+            print(f"rank {rank} {point}: done", file=sys.stderr)
+
+    # Cross-rank, per step. Every collective is one NCCL kernel on each rank, and the
+    # ranks run them in the same order, so the i-th kernel of a step is the same
+    # all-reduce everywhere. The fastest rank's duration of each all-reduce is its
+    # transfer time (that rank arrived last, so it waited least); summed over the
+    # step: nccl_transfer. A rank's nccl - nccl_transfer is time it waited for peers.
+    # Which rank is slowest changes between layers under TEP8, so a per-step minimum
+    # of the totals would count waiting as transfer.
+    # compute_max and c_moe_max: the busiest rank's compute, which the others wait for.
+    by_step = defaultdict(list)
+    for r in all_rows:
+        by_step[(r["point"], r["step"])].append(r)
+    for rows in by_step.values():
+        durs = [r.pop("_nccl_durs") for r in rows]
+        if len({len(d) for d in durs}) == 1:
+            transfer = sum(min(col) for col in zip(*durs))
+        else:  # mismatched collectives: fall back to the least total
+            transfer = min(r["nccl"] for r in rows)
+        compute_max = max(r["compute"] for r in rows)
+        moe_max = max(r.get("c_moe", 0) for r in rows)
+        for r in rows:
+            r["nccl_transfer"] = round(transfer, 4)
+            r["nccl_wait"] = round(r["nccl"] - transfer, 4)
+            r["compute_max"] = compute_max
+            r["c_moe_max"] = moe_max
+
+    fields = sorted({k for r in all_rows for k in r}, key=lambda k: (not k[0].isalpha() or k.startswith("c_"), k))
+    head = ["point", "rank", "step", "ctx_reqs", "ctx_tokens", "gen_reqs", "kernels", "nccl_kernels",
+            "gpu_span", "busy", "compute", "compute_max", "nccl", "nccl_transfer", "nccl_wait", "overlap", "idle"]
+    fields = head + sorted(k for k in fields if k not in head)
+    with (run / "trace_steps.csv").open("w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=fields, restval=0)
+        w.writeheader()
+        w.writerows(all_rows)
+
+    # Summary: steps of the point's own shape (full decode batch, or a whole prompt),
+    # mean over ranks per step, then median over steps.
+    summary = []
+    for p, name in zip(points, names):
+        batch, inp, out = int(p["batch"]), int(p["input_len"]), int(p["output_len"])
+        def wanted(r):
+            if out > 1:
+                return r["ctx_reqs"] == 0 and r["gen_reqs"] == batch
+            return r["ctx_tokens"] == inp and r["gen_reqs"] == 0
+        steps = defaultdict(list)
+        for r in all_rows:
+            if r["point"] == name and wanted(r):
+                steps[r["step"]].append(r)
+        steps = {k: v for k, v in steps.items() if len(v) == len(traces)}
+        if not steps:
+            continue
+        row = {"point": name, "phase": "decode" if out > 1 else "prefill", "steps": len(steps)}
+        for key in [k for k in fields if k not in ("point", "rank", "step", "ctx_reqs", "ctx_tokens", "gen_reqs")]:
+            row[key] = round(statistics.median(statistics.mean(r.get(key, 0) for r in rs) for rs in steps.values()), 3)
+        summary.append(row)
+    with (run / "trace_summary.csv").open("w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=list(summary[0]))
+        w.writeheader()
+        w.writerows(summary)
+    cols = ["point", "steps", "gpu_span", "busy", "compute", "compute_max", "nccl", "nccl_transfer", "nccl_wait",
+            "overlap", "idle"]
+    print("  ".join(f"{c:>12}" for c in cols))
+    for r in summary:
+        print("  ".join(f"{r[c]!s:>12}" for c in cols))
+    fam_cols = [c for c in summary[0] if c.startswith("c_")]
+    print("\ncompute by family (ms, exclusive):")
+    print("  ".join(f"{c:>14}" for c in ["point"] + fam_cols))
+    for r in summary:
+        print("  ".join(f"{r[c]!s:>14}" for c in ["point"] + fam_cols))
+
+
+if __name__ == "__main__":
+    main()

@@ -5,7 +5,7 @@
 #   SWEEP=grid sbatch --time=06:00:00 slurm/serve.sbatch TP8   # then run benchmarks/sweep.py
 #   ROUTER_LOG=1 SWEEP=smoke sbatch slurm/serve.sbatch TP8     # expert routing only: eager, timings invalid
 #   NSYS=1 SWEEP=trace sbatch slurm/serve.sbatch TP8           # Nsight Systems CUDA trace of each measured run
-#   TORCH_PROFILE=1 SWEEP=trace sbatch slurm/serve.sbatch TP8  # PyTorch profiler trace per rank instead
+#   TORCH_PROFILE=1 SWEEP=trace sbatch slurm/serve.sbatch TP8  # PyTorch profiler trace per rank (analysis/trace_breakdown.py)
 # Layouts: TP8, TEP8, TP4xPP2, TP2xPP4. Total GPUs must be 8 (cs471 QoS limit).
 #SBATCH --job-name=moe-serve
 #SBATCH --account=cs471
@@ -172,10 +172,17 @@ if [[ -n ${SWEEP:-} ]]; then
 fi
 
 log_node_sharing "$ENV_OUT"
-# nsys writes each report after its capture range closes; give the last one time.
-[[ -n ${NSYS:-} ]] && sleep 180
 
 # Keep the server up for interactive use when KEEP_ALIVE=1.
 [[ ${KEEP_ALIVE:-0} == 1 ]] && wait $SERVER
-kill $SERVER
+if [[ -n ${NSYS:-} ]]; then
+    # nsys writes its reports only once vllm serve exits, and srun's kill would cut it
+    # off. Interrupt vllm serve on every node, then let nsys finish (minutes for 8 GPUs).
+    srun --overlap --ntasks-per-node=1 bash -c '
+        pgrep -af "bin/vllm serve" | cut -c1-120; pkill -INT -f "bin/vllm serve"' || true
+    timeout 1200 bash -c "while kill -0 $SERVER 2>/dev/null; do sleep 10; done" \
+        || echo "nsys still writing after 20 min"
+    ls -la "$SWEEP_OUT/nsys"
+fi
+kill $SERVER 2>/dev/null || true
 [[ -n ${GPM:-} ]] && kill $GPM

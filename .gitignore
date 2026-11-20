@@ -34,3 +34,6 @@ hf_cache/
 # Editors / OS
 .vscode/
 .DS_Store
+
+# Raw profiler traces (hundreds of MB per run; summaries are committed)
+results/sweeps/*/torch/
