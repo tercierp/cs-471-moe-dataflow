@@ -17,6 +17,9 @@ Sets:
     t4       grid at output 128 only, plus the 8192-token prefill; its batch 1 and 8
              decode points at 512 tokens and that prefill repeat the status report,
              to check new runs against the old ones
+    t3       standalone prefills of 16-1024 tokens (CUDA graphs end at 256 tokens), then
+             co-location: single prompts of 16, 64 and 256 tokens join a steady decode
+             batch of 1 or 8 (colocate.csv, co_b<batch>_p<prompt>.steps.csv)
     all      grid + prefill
 """
 
@@ -61,7 +64,8 @@ def points(matrix, which):
     sets = {"grid": grid, "prefill": prefill, "all": grid + prefill,
             "smoke": [(1, 512, 128), (8, 512, 128)],
             "trace": [(1, 512, 128), (8, 512, 128), (1, 512, 1), (1, 8192, 1)],
-            "t4": [p for p in grid if p[2] == 128] + [(1, 8192, 1)]}
+            "t4": [p for p in grid if p[2] == 128] + [(1, 8192, 1)],
+            "t3": [(1, p, 1) for p in T3_STANDALONE]}
     # Cheapest first: a time-limited job finishes as many points as it can.
     return sorted(dict.fromkeys(sets[which]), key=lambda p: p[0] * (p[1] + p[2]))
 
@@ -71,8 +75,15 @@ def kv_cache_tokens(server_log):
     return int(match.group(1).replace(",", "")) if match else None
 
 
-def bench(args, batch, input_len, output_len, num_prompts, result=None, profile=False):
-    cmd = [
+T3_STANDALONE = [16, 64, 128, 256, 384, 512, 1024]
+T3_BASE_BATCHES = [1, 8]
+T3_PROBES = [16, 64, 256]
+T3_PROBES_PER_SIZE = 12
+T3_BASE_INPUT, T3_BASE_OUTPUT = 512, 4096   # long enough to outlast the probes
+
+
+def bench_cmd(args, batch, input_len, output_len, num_prompts):
+    return [
         "vllm", "bench", "serve", "--backend", "vllm", "--base-url", args.base_url,
         "--model", os.environ["MODEL"], "--dataset-name", "random",
         "--random-input-len", str(input_len), "--random-output-len", str(output_len),
@@ -81,12 +92,73 @@ def bench(args, batch, input_len, output_len, num_prompts, result=None, profile=
         "--seed", str(args.seed), "--disable-tqdm",
         "--percentile-metrics", "ttft,tpot,itl,e2el", "--metric-percentiles", "50,90,99",
     ]
+
+
+def bench(args, batch, input_len, output_len, num_prompts, result=None, profile=False):
+    cmd = bench_cmd(args, batch, input_len, output_len, num_prompts)
     if profile:
         cmd.append("--profile")
     if result:
         cmd += ["--save-result", "--result-dir", str(result.parent), "--result-filename", result.name,
                 "--metadata", f"layout={args.layout}", f"batch={batch}", "text=random"]
     return subprocess.run(cmd, timeout=args.point_timeout, capture_output=True, text=True)
+
+
+def read_steps(server_log, start):
+    """Engine steps logged after byte offset `start` of the server log."""
+    with server_log.open(errors="replace") as log:
+        log.seek(start)
+        return [dict(zip(("i", "ctx_reqs", "ctx_tokens", "gen_reqs", "gen_tokens"), map(int, m.groups()[:5])),
+                     ms=float(m.group(6))) for m in ITERATION.finditer(log.read())]
+
+
+def write_steps(path, steps):
+    with path.open("w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=["i", "ctx_reqs", "ctx_tokens", "gen_reqs", "gen_tokens", "ms"])
+        w.writeheader()
+        w.writerows(steps)
+
+
+def colocate(args, out, base_batch, probe_len):
+    """T3: single prompts of probe_len tokens, one after another, join a steady decode
+    batch of base_batch requests. Each probe's prefill shares one engine step with the
+    batch's decodes; compare those mixed steps with the decode-only steps between them."""
+    name = f"co_b{base_batch}_p{probe_len}"
+    bench(args, 1, probe_len, 1, 2)                       # warm the probe's shapes alone
+    start = args.server_log.stat().st_size
+    base = subprocess.Popen(bench_cmd(args, base_batch, T3_BASE_INPUT, T3_BASE_OUTPUT, base_batch),
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    # Wait until the base batch decodes at full size.
+    deadline = time.time() + 300
+    while time.time() < deadline and not any(
+            s["ctx_reqs"] == 0 and s["gen_reqs"] == base_batch for s in read_steps(args.server_log, start)):
+        time.sleep(2)
+    time.sleep(3)
+    t0 = time.time()
+    probe = bench(args, 1, probe_len, 1, T3_PROBES_PER_SIZE)
+    t1 = time.time()
+    still_running = base.poll() is None
+    base.terminate()
+    try:
+        base.wait(timeout=60)
+    except subprocess.TimeoutExpired:
+        base.kill()
+    time.sleep(5)
+    steps = read_steps(args.server_log, start)
+    write_steps(out / f"{name}.steps.csv", steps)
+    mixed = [s["ms"] for s in steps if s["ctx_reqs"] == 1 and s["ctx_tokens"] == probe_len
+             and s["gen_reqs"] == base_batch]
+    decode = [s["ms"] for s in steps if s["ctx_reqs"] == 0 and s["gen_reqs"] == base_batch]
+    row = {"layout": args.layout, "base_batch": base_batch, "probe_len": probe_len,
+           "status": "ok" if probe.returncode == 0 and still_running and mixed else "failed",
+           "mixed_steps": len(mixed), "median_mixed_ms": round(statistics.median(mixed), 2) if mixed else "",
+           "decode_steps": len(decode), "median_decode_ms": round(statistics.median(decode), 2) if decode else "",
+           "start_epoch": round(t0, 1), "end_epoch": round(t1, 1)}
+    if row["status"] == "failed":
+        (out / f"{name}.err").write_text(probe.stdout + probe.stderr + f"\nbase still running: {still_running}\n")
+    print(f"{name}: {row['status']} mixed={row['median_mixed_ms']} ({len(mixed)}) "
+          f"decode={row['median_decode_ms']} ({len(decode)})", flush=True)
+    return row
 
 
 def step_stats(steps, batch):
@@ -116,14 +188,8 @@ def run_point(args, out, writer, capacity, batch, input_len, output_len):
         run = bench(args, batch, input_len, output_len, max(waves * batch, 8), result, profile=args.profile)
         row["end_epoch"] = round(time.time(), 1)
         time.sleep(2)  # let the last iteration lines reach the log
-        with args.server_log.open(errors="replace") as log:
-            log.seek(start)
-            steps = [dict(zip(("i", "ctx_reqs", "ctx_tokens", "gen_reqs", "gen_tokens"), map(int, m.groups()[:5])),
-                          ms=float(m.group(6))) for m in ITERATION.finditer(log.read())]
-        with (out / f"{name}.steps.csv").open("w", newline="") as f:
-            w = csv.DictWriter(f, fieldnames=["i", "ctx_reqs", "ctx_tokens", "gen_reqs", "gen_tokens", "ms"])
-            w.writeheader()
-            w.writerows(steps)
+        steps = read_steps(args.server_log, start)
+        write_steps(out / f"{name}.steps.csv", steps)
         if warmup.returncode or run.returncode or not result.exists():
             (out / f"{name}.err").write_text(warmup.stderr + run.stdout + run.stderr)
             row["status"] = "failed"
@@ -139,7 +205,7 @@ def run_point(args, out, writer, capacity, batch, input_len, output_len):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("set", choices=["grid", "prefill", "smoke", "trace", "t4", "all"])
+    parser.add_argument("set", choices=["grid", "prefill", "smoke", "trace", "t4", "t3", "all"])
     parser.add_argument("--layout", required=True)
     parser.add_argument("--base-url", required=True)
     parser.add_argument("--server-log", type=Path, required=True)
@@ -163,6 +229,12 @@ def main():
         for batch, input_len, output_len in points(load_matrix(), args.set):
             run_point(args, args.out, writer, capacity, batch, input_len, output_len)
             f.flush()
+    if args.set == "t3":
+        rows = [colocate(args, args.out, b, p) for b in T3_BASE_BATCHES for p in T3_PROBES]
+        with (args.out / "colocate.csv").open("w", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=list(rows[0]))
+            w.writeheader()
+            w.writerows(rows)
     return 0
 
 

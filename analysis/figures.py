@@ -1,0 +1,348 @@
+"""Figures for the final report and poster, regenerated from the result CSVs.
+
+    python analysis/figures.py            # writes submisisons/figures/*.pdf and *.csv
+
+Every figure also writes the numbers it plots as <name>.csv next to the PDF, so the
+text can quote them and a reviewer can check them.
+
+    breakdown   Eq. 1 per step from the kernel traces (analysis/trace_breakdown.py):
+                compute by kernel family, NCCL transfer, NCCL waiting, idle GPU.
+    roofline    measured kernel families on the H100 roofline (P from
+                benchmarks/gemm_peak.py, B from benchmarks/hbm_peak.py), with their
+                FLOPs and bytes from analysis/roofline.py.
+    t4          the T4 grid (output 128): TPOT, TTFT and output throughput per batch and
+                input length, TP8 vs TEP8 per topology (results/sweeps/aggregate.csv,
+                from analysis/aggregate_runs.py).
+    t4_winner   TEP8 / TP8 output throughput per grid point and topology.
+    t3          standalone prefill step time over 16-1024 tokens (CUDA graphs end at 256),
+                and the decode step with and without a co-located prefill (colocate.csv).
+                Skipped until a T3 run exists.
+"""
+
+import csv
+import glob
+import importlib.util
+import json
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+
+REPO = Path(__file__).resolve().parents[1]
+OUT = REPO / "submisisons/figures"
+SWEEPS = REPO / "results/sweeps"
+
+# One colour per quantity, the same in every figure.
+COLORS = {
+    "moe": "#4C72B0", "gemm": "#55A868", "attention": "#8172B2", "hyper_connection": "#CCB974",
+    "quant_norm_act": "#64B5CD", "other": "#AAAAAA",
+    "nccl_transfer": "#C44E52", "nccl_wait": "#F2A6A8", "idle": "#FFFFFF",
+    "TP8": "#4C72B0", "TEP8": "#DD8452", "2x4": "#4C72B0", "4x2": "#DD8452",
+}
+LABELS = {
+    "moe": "Routed experts", "gemm": "Other GEMMs", "attention": "Attention (KDA, MLA)",
+    "hyper_connection": "Hyper-connections", "quant_norm_act": "Quant., norms, act.", "other": "Other kernels",
+    "nccl_transfer": "All-reduce transfer", "nccl_wait": "All-reduce waiting", "idle": "GPU idle",
+}
+POINTS = {"b1_i512_o128": "Decode\nbatch 1", "b8_i512_o128": "Decode\nbatch 8",
+          "b1_i512_o1": "Prefill\n512 tok.", "b1_i8192_o1": "Prefill\n8192 tok."}
+
+plt.rcParams.update({"font.size": 9, "axes.spines.top": False, "axes.spines.right": False,
+                     "pdf.fonttype": 42, "figure.dpi": 150})
+
+
+def save(fig, name, rows):
+    OUT.mkdir(parents=True, exist_ok=True)
+    fig.savefig(OUT / f"{name}.pdf", bbox_inches="tight")
+    fig.savefig(OUT / f"{name}.png", bbox_inches="tight", dpi=200)
+    plt.close(fig)
+    with (OUT / f"{name}.csv").open("w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=list(rows[0]))
+        w.writeheader()
+        w.writerows(rows)
+    print(f"wrote {name}")
+
+
+def trace_runs():
+    """{(layout, topology): trace_summary rows by point}, latest run per configuration."""
+    runs = {}
+    for summary in sorted(SWEEPS.glob("*-torchprof/trace_summary.csv")):
+        job, layout, topology = summary.parent.name.split("-")[:3]
+        with summary.open() as f:
+            runs[(layout, topology)] = {r["point"]: {k: (float(v) if k not in ("point", "phase") else v)
+                                                     for k, v in r.items()} for r in csv.DictReader(f)}
+    return runs
+
+
+def breakdown():
+    runs = trace_runs()
+    stack = ["moe", "gemm", "attention", "hyper_connection", "quant_norm_act", "other",
+             "nccl_transfer", "nccl_wait", "idle"]
+    configs = sorted(runs, key=lambda c: (c[1], c[0] != "TP8"))
+    rows = []
+    fig, axes = plt.subplots(1, 2, figsize=(7.2, 2.8), gridspec_kw={"width_ratios": [1, 1]})
+    for ax, points in zip(axes, (["b1_i512_o128", "b8_i512_o128"], ["b1_i512_o1", "b1_i8192_o1"])):
+        x, ticks = 0, []
+        for point in points:
+            for cfg in configs:
+                r = runs[cfg].get(point)
+                if not r:
+                    continue
+                vals = {k: r.get(f"c_{k}", 0.0) for k in stack[:6]}
+                vals.update(nccl_transfer=r["nccl_transfer"], nccl_wait=r["nccl_wait"], idle=r["idle"])
+                bottom = 0.0
+                for k in stack:
+                    ax.bar(x, vals[k], bottom=bottom, color=COLORS[k], edgecolor="#555555", linewidth=0.4,
+                           width=0.8, label=LABELS[k] if (point, cfg) == (points[0], configs[0]) else None)
+                    bottom += vals[k]
+                ax.text(x, bottom, f"{bottom:.1f}" if bottom < 100 else f"{bottom:.0f}", ha="center",
+                        va="bottom", fontsize=7)
+                ticks.append((x, f"{cfg[0]}\n{cfg[1].replace('x', '×')}"))
+                rows.append({"layout": cfg[0], "topology": cfg[1], "point": point, "gpu_span_ms": r["gpu_span"],
+                             **{f"{k}_ms": round(v, 3) for k, v in vals.items()}})
+                x += 1
+            x += 0.6
+        ax.set_xticks([t for t, _ in ticks], [l for _, l in ticks], fontsize=7)
+        ax.set_ylabel("Time per step on the GPU (ms)")
+        # Phase labels under the configuration ticks.
+        per = len([c for c in configs if point in runs[c]])
+        for i, point in enumerate(points):
+            ax.annotate(POINTS[point].replace("\n", " "), xy=((i * (per + 0.6) + (per - 1) / 2), 0),
+                        xycoords=("data", "axes fraction"), xytext=(0, -30), textcoords="offset points",
+                        ha="center", fontsize=8, fontweight="bold")
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="upper center", ncol=5, fontsize=7, frameon=False, bbox_to_anchor=(0.5, 1.12))
+    fig.tight_layout()
+    save(fig, "breakdown", rows)
+
+
+def load_roofline_module():
+    spec = importlib.util.spec_from_file_location("roofline", REPO / "analysis/roofline.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def peaks():
+    gemm = [json.loads(line) for f in glob.glob(str(REPO / "results/gemm/*.jsonl")) if ".hbm." not in f
+            for line in open(f)]
+    hbm = [json.loads(line) for f in glob.glob(str(REPO / "results/gemm/*.hbm.jsonl")) for line in open(f)]
+    p = max(g["tflops"] for g in gemm if g.get("kind") == "square" and g["dtype"] == "fp8") * 1e12
+    b = max(h["gb_per_s"] for h in hbm if h["test"] == "sum") * 1e9
+    return p, b
+
+
+def roofline():
+    rl = load_roofline_module()
+    p, b = peaks()
+    snap = rl.snapshot()
+    config = json.loads((snap / "config.json").read_text())
+    config = config.get("text_config", config)
+    linear, other = rl.weights(snap, config)
+    runs = trace_runs()
+    # Trace families -> roofline families. KDA's recurrent state belongs to the
+    # attention kernels, not to its projections, so it is left out of "gemm".
+    gemm_fams = ("kda", "mla", "mla_indexer", "dense_mlp", "shared_expert", "lm_head", "router")
+    shapes = {"b1_i512_o128": ("decode", 1, 1), "b8_i512_o128": ("decode", 8, 8),
+              "b1_i512_o1": ("prefill", 512, 1), "b1_i8192_o1": ("prefill", 8192, 1)}
+    rows = []
+    fig, ax = plt.subplots(figsize=(3.6, 2.8))
+    ridge = p / b
+    ax.plot([0.5, ridge, 3000], [0.5 * b / 1e12, p / 1e12, p / 1e12], color="black", linewidth=1)
+    ax.text(ridge, p / 1e12 * 1.25, f"ridge {ridge:.0f} FLOP/B", fontsize=7, ha="center")
+    ax.text(1.5, 1.5 * b / 1e12 * 1.6, f"HBM {b / 1e12:.2f} TB/s", fontsize=7, rotation=33)
+    ax.text(1500, p / 1e12 * 0.6, f"FP8 {p / 1e15:.2f} PFLOP/s", fontsize=7, ha="center")
+    markers = {"b1_i512_o128": "o", "b8_i512_o128": "s", "b1_i512_o1": "^", "b1_i8192_o1": "D"}
+    for (layout, topology), points in sorted(runs.items()):
+        if topology != "2x4":
+            continue
+        for point, (phase, t, requests) in shapes.items():
+            r = points.get(point)
+            if not r:
+                continue
+            # Average GPU: under TEP8 it reads 1/8 of the active experts' weights, as
+            # under TP8; the busiest GPU reads more, which shows as the others' NCCL
+            # waiting. Trace times are averages over GPUs, so compare like with like.
+            fams = rl.per_gpu(linear, other, config, "TP8", t, requests)
+            kda_state = 2 * requests * len(config["linear_attn_config"]["kda_layers"]) * rl.KDA_STATE_BYTES / rl.GPUS
+            groups = {
+                "moe": (fams["routed_experts"][0], fams["routed_experts"][1], r.get("c_moe", 0)),
+                "gemm": (sum(fams[f][0] for f in gemm_fams if f in fams),
+                         sum(fams[f][1] for f in gemm_fams if f in fams) - kda_state, r.get("c_gemm", 0)),
+            }
+            for fam, (flops, nbytes, ms) in groups.items():
+                if ms <= 0:
+                    continue
+                perf, intensity = flops / (ms / 1e3), flops / nbytes
+                rows.append({"layout": layout, "point": point, "family": fam, "gflop": round(flops / 1e9, 2),
+                             "mbytes": round(nbytes / 1e6, 1), "measured_ms": ms,
+                             "intensity": round(intensity, 1), "tflops": round(perf / 1e12, 2),
+                             "pct_of_roof": round(100 * perf / min(p, intensity * b), 1),
+                             "hbm_gbs": round(nbytes / (ms / 1e3) / 1e9, 0)})
+                ax.scatter(intensity, perf / 1e12, marker=markers[point], s=26, color=COLORS[fam],
+                           edgecolor="black" if layout == "TEP8" else "none", linewidth=0.8, zorder=3)
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+    ax.set_xlabel("Arithmetic intensity (FLOP/byte)")
+    ax.set_ylabel("Achieved TFLOP/s per GPU")
+    from matplotlib.lines import Line2D
+    legend = [Line2D([], [], marker="o", linestyle="", color=COLORS["moe"], label="Routed experts"),
+              Line2D([], [], marker="o", linestyle="", color=COLORS["gemm"], label="Other GEMMs"),
+              Line2D([], [], marker="o", linestyle="", markerfacecolor="white", markeredgecolor="black",
+                     label="black edge: TEP8")]
+    legend += [Line2D([], [], marker=m, linestyle="", color="gray", label=POINTS[k].replace("\n", " "))
+               for k, m in markers.items()]
+    ax.legend(handles=legend, fontsize=6, frameon=False, loc="upper left")
+    save(fig, "roofline", rows)
+
+
+def aggregate():
+    """{(layout, topology, batch, input, output, metric): row} from aggregate.csv."""
+    with (SWEEPS / "aggregate.csv").open() as f:
+        return {(r["layout"], r["topology"], int(r["batch"]), int(r["input_len"]), int(r["output_len"]),
+                 r["metric"]): r for r in csv.DictReader(f)}
+
+
+T4_BATCHES, T4_INPUTS = [1, 8, 32, 128], [512, 4096, 32768]
+INPUT_STYLE = {512: "o", 4096: "s", 32768: "D"}
+
+
+def t4():
+    agg = aggregate()
+    topologies = sorted({k[1] for k in agg if k[5] == "tpot_ms" and k[3] != 512}) or ["2x4"]
+    metrics = [("tpot_ms", "TPOT (ms)"), ("ttft_ms", "TTFT (ms)"), ("output_tokens_per_s", "Output tokens/s")]
+    fig, axes = plt.subplots(len(topologies), 3, figsize=(7.2, 2.4 * len(topologies)), squeeze=False)
+    rows = []
+    for ti, topology in enumerate(topologies):
+        for mi, (metric, ylabel) in enumerate(metrics):
+            ax = axes[ti][mi]
+            for layout in ("TP8", "TEP8"):
+                for inp in T4_INPUTS:
+                    pts = [(b, agg[(layout, topology, b, inp, 128, metric)]) for b in T4_BATCHES
+                           if (layout, topology, b, inp, 128, metric) in agg]
+                    if not pts:
+                        continue
+                    xs = [b for b, _ in pts]
+                    ys = [float(r["centre"]) for _, r in pts]
+                    lo = [float(r["centre"]) - float(r["min"]) for _, r in pts]
+                    hi = [float(r["max"]) - float(r["centre"]) for _, r in pts]
+                    ax.errorbar(xs, ys, yerr=[lo, hi], marker=INPUT_STYLE[inp], markersize=3.5, linewidth=1,
+                                capsize=2, color=COLORS[layout], linestyle="-" if layout == "TP8" else "--",
+                                label=f"{layout}, {inp // 1024 or inp}{'K' if inp >= 1024 else ''} in")
+                    rows += [{"topology": topology, "layout": layout, "batch": b, "input_len": inp,
+                              "metric": metric, "centre": r["centre"], "min": r["min"], "max": r["max"],
+                              "runs": r["runs"]} for b, r in pts]
+            ax.set_xscale("log", base=2)
+            ax.set_yscale("log")
+            ax.set_xticks(T4_BATCHES, [str(b) for b in T4_BATCHES])
+            ax.set_ylabel(ylabel)
+            if ti == len(topologies) - 1:
+                ax.set_xlabel("Batch (concurrent requests)")
+            if mi == 0:
+                ax.set_title(topology.replace("x", "×"), fontsize=9, loc="left", fontweight="bold")
+    handles, labels = axes[0][0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="upper center", ncol=6, fontsize=7, frameon=False, bbox_to_anchor=(0.5, 1.06))
+    fig.tight_layout()
+    save(fig, "t4", rows)
+
+
+def t4_winner():
+    agg = aggregate()
+    metric = "output_tokens_per_s"
+    topologies = sorted({k[1] for k in agg if k[5] == metric and k[3] != 512}) or ["2x4"]
+    fig, axes = plt.subplots(1, len(topologies), figsize=(3.0 * len(topologies) + 0.6, 2.3), squeeze=False)
+    rows = []
+    for ax, topology in zip(axes[0], topologies):
+        grid = [[float("nan")] * len(T4_BATCHES) for _ in T4_INPUTS]
+        for i, inp in enumerate(T4_INPUTS):
+            for j, b in enumerate(T4_BATCHES):
+                a, e = (agg.get((lay, topology, b, inp, 128, metric)) for lay in ("TP8", "TEP8"))
+                if not (a and e):
+                    continue
+                ratio = float(e["centre"]) / float(a["centre"])
+                # A winner only when both sides were repeated and their ranges are apart;
+                # a single run has min = max and cannot show one.
+                repeated = int(a["runs"]) >= 2 and int(e["runs"]) >= 2
+                overlap = float(e["min"]) <= float(a["max"]) and float(a["min"]) <= float(e["max"])
+                grid[i][j] = ratio
+                mark = "*" if repeated and not overlap else ("" if repeated else "¹")
+                ax.text(j, i, f"{ratio:.2f}{mark}", ha="center", va="center", fontsize=7,
+                        color="white" if abs(ratio - 1) > 0.3 else "black")
+                rows.append({"topology": topology, "batch": b, "input_len": inp, "tp8": a["centre"],
+                             "tep8": e["centre"], "tep8_over_tp8": round(ratio, 3), "runs_tp8": a["runs"],
+                             "runs_tep8": e["runs"], "winner_shown": repeated and not overlap})
+        im = ax.imshow(grid, cmap="RdBu_r", vmin=0.5, vmax=1.5, aspect="auto")
+        ax.set_xticks(range(len(T4_BATCHES)), [str(b) for b in T4_BATCHES])
+        ax.set_yticks(range(len(T4_INPUTS)), [f"{i // 1024}K" if i >= 1024 else str(i) for i in T4_INPUTS])
+        ax.set_xlabel("Batch")
+        ax.set_title(topology.replace("x", "×"), fontsize=9)
+    axes[0][0].set_ylabel("Input tokens")
+    fig.colorbar(im, ax=list(axes[0]), label="TEP8 / TP8 tokens/s", shrink=0.9)
+    if rows:
+        save(fig, "t4_winner", rows)
+
+
+def t3_runs():
+    """Runs whose summary.csv holds the T3 standalone prefills (input 16 at output 1)."""
+    runs = []
+    for summary in sorted(SWEEPS.glob("*/summary.csv")):
+        with summary.open() as f:
+            rows = [r for r in csv.DictReader(f) if r["status"] == "ok" and r["output_len"] == "1"]
+        if any(r["input_len"] == "16" for r in rows):
+            runs.append((summary.parent, rows))
+    return runs
+
+
+def t3():
+    runs = t3_runs()
+    if not runs:
+        print("t3: no T3 run yet, skipped")
+        return
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(7.2, 2.6))
+    rows = []
+    for run, prefills in runs:
+        job, layout, topology = run.name.split("-")[:3]
+        pts = sorted((int(r["input_len"]), float(r["max_prefill_step_ms"]), float(r["median_ttft_ms"]))
+                     for r in prefills if r["max_prefill_step_ms"])
+        ax1.plot([p[0] for p in pts], [p[1] for p in pts], marker="o", markersize=3.5, color=COLORS[layout],
+                 label=f"{layout} {topology.replace('x', '×')}")
+        rows += [{"part": "standalone", "job": job, "layout": layout, "topology": topology, "tokens": t,
+                  "prefill_step_ms": ms, "median_ttft_ms": ttft} for t, ms, ttft in pts]
+        colocate = run / "colocate.csv"
+        if colocate.exists():
+            with colocate.open() as f:
+                co = [r for r in csv.DictReader(f) if r["status"] == "ok"]
+            labels, x = [], 0
+            for r in co:
+                d, m = float(r["median_decode_ms"]), float(r["median_mixed_ms"])
+                ax2.bar(x - 0.2, d, 0.4, color=COLORS["gemm"], label="decode only" if x == 0 else None)
+                ax2.bar(x + 0.2, m, 0.4, color=COLORS["moe"], label="decode + prefill" if x == 0 else None)
+                ax2.text(x + 0.2, m, f"+{m - d:.1f}", ha="center", va="bottom", fontsize=6)
+                labels.append(f"b{r['base_batch']}\n+{r['probe_len']}")
+                rows.append({"part": "colocate", "job": job, "layout": layout, "topology": topology,
+                             "base_batch": r["base_batch"], "tokens": r["probe_len"], "decode_ms": d,
+                             "mixed_ms": m, "added_ms": round(m - d, 2), "mixed_steps": r["mixed_steps"]})
+                x += 1
+            ax2.set_xticks(range(len(labels)), labels, fontsize=7)
+    ax1.axvline(256, color="gray", linestyle=":", linewidth=1)
+    ax1.text(256, ax1.get_ylim()[1], " CUDA graphs end", fontsize=7, va="top", color="gray")
+    ax1.set_xscale("log", base=2)
+    ax1.set_xlabel("Prefill tokens (batch 1)")
+    ax1.set_ylabel("Prefill step (ms)")
+    ax1.legend(fontsize=7, frameon=False)
+    ax2.set_ylabel("Engine step (ms)")
+    ax2.set_xlabel("Decode batch + prompt tokens")
+    if ax2.has_data():
+        ax2.legend(fontsize=7, frameon=False)
+    fig.tight_layout()
+    save(fig, "t3", rows)
+
+
+if __name__ == "__main__":
+    breakdown()
+    roofline()
+    t4()
+    t4_winner()
+    t3()
