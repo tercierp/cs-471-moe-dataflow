@@ -248,6 +248,17 @@ def t4():
     save(fig, "t4", rows)
 
 
+def stalled(row, batch, inp, out=128):
+    """Runs of an aggregate row whose measured steps include a stall (> 2 s)."""
+    hits = []
+    for job in row["jobs"].split():
+        for steps in SWEEPS.glob(f"{job}-*/b{batch}_i{inp}_o{out}.steps.csv"):
+            with steps.open() as f:
+                if any(float(r["ms"]) > 2000 for r in csv.DictReader(f)):
+                    hits.append(job)
+    return hits
+
+
 def t4_winner():
     agg = aggregate()
     metric = "output_tokens_per_s"
@@ -267,12 +278,15 @@ def t4_winner():
                 repeated = int(a["runs"]) >= 2 and int(e["runs"]) >= 2
                 overlap = float(e["min"]) <= float(a["max"]) and float(a["min"]) <= float(e["max"])
                 grid[i][j] = ratio
+                stalls = stalled(a, b, inp) + stalled(e, b, inp)
                 mark = "*" if repeated and not overlap else ("" if repeated else "¹")
+                mark += "†" if stalls else ""
                 ax.text(j, i, f"{ratio:.2f}{mark}", ha="center", va="center", fontsize=7,
                         color="white" if abs(ratio - 1) > 0.3 else "black")
                 rows.append({"topology": topology, "batch": b, "input_len": inp, "tp8": a["centre"],
                              "tep8": e["centre"], "tep8_over_tp8": round(ratio, 3), "runs_tp8": a["runs"],
-                             "runs_tep8": e["runs"], "winner_shown": repeated and not overlap})
+                             "runs_tep8": e["runs"], "winner_shown": repeated and not overlap and not stalls,
+                             "stalled_runs": " ".join(stalls)})
         im = ax.imshow(grid, cmap="RdBu_r", vmin=0.5, vmax=1.5, aspect="auto")
         ax.set_xticks(range(len(T4_BATCHES)), [str(b) for b in T4_BATCHES])
         ax.set_yticks(range(len(T4_INPUTS)), [f"{i // 1024}K" if i >= 1024 else str(i) for i in T4_INPUTS])
