@@ -59,7 +59,7 @@ def save(fig, name, rows):
     fig.savefig(OUT / f"{name}.png", bbox_inches="tight", dpi=200)
     plt.close(fig)
     with (OUT / f"{name}.csv").open("w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=list(rows[0]))
+        w = csv.DictWriter(f, fieldnames=list(dict.fromkeys(k for r in rows for k in r)))
         w.writeheader()
         w.writerows(rows)
     print(f"wrote {name}")
@@ -329,6 +329,7 @@ def t3():
     ax1.axvline(256, color="gray", linestyle=":", linewidth=1)
     ax1.text(256, ax1.get_ylim()[1], " CUDA graphs end", fontsize=7, va="top", color="gray")
     ax1.set_xscale("log", base=2)
+    ax1.set_xticks([16, 64, 256, 1024], ["16", "64", "256", "1024"])
     ax1.set_xlabel("Prefill tokens (batch 1)")
     ax1.set_ylabel("Prefill step (ms)")
     ax1.legend(fontsize=7, frameon=False)
