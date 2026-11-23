@@ -21,8 +21,30 @@ export SLURM_ACCOUNT=${SLURM_ACCOUNT:-cs471}
 export SLURM_QOS=${SLURM_QOS:-cs471}
 export SLURM_PARTITION=${SLURM_PARTITION:-h100}
 
+# FlashInfer's JIT cache, one copy per node and job, on node-local /tmp. Ranks on
+# different nodes building the same module into one shared directory race: the
+# file lock FlashInfer takes does not hold across nodes on /home or /scratch, so a
+# rank loads a half-written .so (job 5035120 hung) or the link fails (5035321).
+# Seeded from the home cache on first use on each node; read inside the container.
+if [[ -n ${SLURM_JOB_ID:-} ]]; then
+    export FLASHINFER_WORKSPACE_BASE=/tmp/$USER-flashinfer-$SLURM_JOB_ID
+fi
+
+seed_flashinfer_cache() {
+    [[ -n ${FLASHINFER_WORKSPACE_BASE:-} ]] || return 0
+    mkdir -p "$(dirname "$FLASHINFER_WORKSPACE_BASE")"
+    # mkdir is atomic: only the first caller on this node copies.
+    if mkdir "$FLASHINFER_WORKSPACE_BASE" 2>/dev/null; then
+        mkdir -p "$FLASHINFER_WORKSPACE_BASE/.cache"
+        cp -a "$HOME/.cache/flashinfer" "$FLASHINFER_WORKSPACE_BASE/.cache/" 2>/dev/null || true
+        touch "$FLASHINFER_WORKSPACE_BASE/.seeded"
+    fi
+    for _ in $(seq 120); do [[ -e $FLASHINFER_WORKSPACE_BASE/.seeded ]] && return 0; sleep 1; done
+}
+
 # Run a command inside the vLLM container with GPUs and scratch mounted.
 vllm_exec() {
+    seed_flashinfer_cache
     apptainer exec --nv \
         --bind /scratch \
         --env HF_HOME=$HF_HOME,HF_HUB_OFFLINE=${HF_HUB_OFFLINE:-0} \
