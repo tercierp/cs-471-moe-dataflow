@@ -98,7 +98,10 @@ if [[ -n ${TORCH_PROFILE:-} ]]; then
 fi
 if [[ -n ${ROUTER_LOG:-} ]]; then
     export PYTHONPATH=$SLURM_SUBMIT_DIR/profiling/router_log${PYTHONPATH:+:$PYTHONPATH}
-    export MOE_ROUTER_LOG_DIR=$SWEEP_OUT/router
+    # Router records run to GBs: keep them on scratch (home quota), linked from the run.
+    export MOE_ROUTER_LOG_DIR=$PROJECT_SCRATCH/router/$SLURM_JOB_ID
+    mkdir -p "$MOE_ROUTER_LOG_DIR" "$SWEEP_OUT"
+    ln -sfn "$MOE_ROUTER_LOG_DIR" "$SWEEP_OUT/router"
 fi
 ENV_OUT=$SLURM_SUBMIT_DIR/logs/$SLURM_JOB_NAME-$SLURM_JOB_ID.env.txt
 [[ -n ${SWEEP:-} ]] && ENV_OUT=$SWEEP_OUT/env.txt

@@ -32,6 +32,7 @@ def group(s, i):
 def body_html(t):
     t = re.sub(r"(?<!\\)%.*", "", t)
     t = re.sub(r"\\vspace\{[^}]*\}|\\hfill|\\centering|\\noindent", "", t)
+    t = re.sub(r"\\verdict\{([^{}]*)\}", r'<p class="verdict">\1</p>', t)
     t = re.sub(r"\\\[(.*?)\\\]", lambda m: f'<div class="eq">{bp.math(m.group(1).strip())}</div>', t, flags=re.S)
     t = re.sub(r"\\includegraphics(?:\[[^]]*\])?\{([^}]*)\}", lambda m: bp.img(m.group(1)), t)
 
@@ -78,6 +79,8 @@ def main():
     inst = re.search(r"\\institute\{(.*?)\}\n", tex).group(1).replace(r"\quad", " ")
     head, cols = doc.split(r"\begin{columns}")
     top = "".join(keynums(b) for _, b in blocks(head))
+    thesis = re.search(r"\{\\Large\\bfseries (.*?)\}\n", head)
+    thesis = f'<p class="thesis">{bp.inline(thesis.group(1), {})}</p>' if thesis else ""
     col_html = []
     for part in re.split(r"\\column\{", cols)[1:]:
         width = float(part[:part.index("}")])
@@ -104,7 +107,7 @@ body {{ background: var(--page); color: var(--ink); font: 15px/1.5 var(--sans);
 .legend {{ display: flex; flex-wrap: wrap; gap: 1rem; font-size: 13px; color: var(--muted); }}
 .legend i {{ display: inline-block; width: 1.4rem; height: 0; border-top: 2px dashed var(--over); vertical-align: middle; margin-right: .4rem; }}
 .frame {{ max-width: 960px; margin: 0 auto; }}
-.sheet {{ container-type: inline-size; position: relative; aspect-ratio: 841 / 1189; background: var(--sheet); color: var(--sheetink);
+.sheet {{ container-type: inline-size; position: relative; aspect-ratio: 841 / 1189; background: var(--tint); color: var(--sheetink);
   box-shadow: 0 1px 3px rgba(0,0,0,.18); font: 1.05cqw/1.32 var(--serif); }}
 .sheet::after {{ content: "bottom of A0 sheet"; position: absolute; left: 0; right: 0; top: 100%; border-top: 2px dashed var(--over);
   font: 600 1.1cqw var(--sans); color: var(--over); text-align: right; padding-top: .3cqw; }}
@@ -112,13 +115,16 @@ body {{ background: var(--page); color: var(--ink); font: 15px/1.5 var(--sans);
 .title h2 {{ font: 600 3.4cqw/1.15 var(--sans); margin: 0 0 .9cqw; }}
 .title p {{ margin: 0; font-size: 1.4cqw; }}
 .title p + p {{ font-size: 1.15cqw; opacity: .85; margin-top: .4cqw; }}
-.keys {{ display: flex; gap: 1.7cqw; margin: 1.7cqw 1.7cqw 0; border: .15cqw solid var(--blue); border-radius: .6cqw; padding: 1.4cqw; }}
+.keybox {{ margin: 1.7cqw 1.7cqw 0; border: .15cqw solid var(--blue); border-radius: .6cqw; padding: 1.4cqw; background: #fff; }}
+.thesis {{ margin: 0 0 1.2cqw; text-align: center; font: 600 1.5cqw/1.25 var(--sans); }}
+.keys {{ display: flex; gap: 1.4cqw; }}
+.verdict {{ color: var(--orange); font: 600 1.2cqw/1.3 var(--sans); }}
 .key {{ flex: 1; text-align: center; display: grid; gap: .6cqw; }}
-.key b {{ font: 600 3.2cqw/1 var(--sans); color: var(--blue); }}
-.key span {{ font-size: 1cqw; }}
+.key b {{ font: 600 3.4cqw/1 var(--sans); color: var(--blue); }}
+.key span {{ font-size: .9cqw; }}
 .cols {{ display: flex; gap: 1.7cqw; margin: 1.7cqw 1.7cqw 0; align-items: flex-start; }}
 .col {{ display: grid; gap: 1.7cqw; min-width: 0; }}
-.blk {{ border: .15cqw solid var(--blue); border-radius: .6cqw; overflow: hidden; }}
+.blk {{ border: .15cqw solid var(--blue); border-radius: .6cqw; overflow: hidden; background: #fff; }}
 .blk h2 {{ background: var(--blue); color: #fff; font: 600 1.45cqw/1.2 var(--sans); margin: 0; padding: .8cqw 1.1cqw; }}
 .bd {{ padding: 1cqw 1.1cqw; display: grid; gap: .8cqw; }}
 .bd p {{ margin: 0; }}
@@ -141,7 +147,7 @@ body {{ background: var(--page); color: var(--ink); font: 15px/1.5 var(--sans);
 </div>
 <div class="frame"><div class="sheet">
   <div class="title"><h2>{bp.inline(title, {})}</h2><p>{author}</p><p>{bp.inline(inst, {})}</p></div>
-  <div class="keys">{top}</div>
+  <div class="keybox">{thesis}<div class="keys">{top}</div></div>
   <div class="cols">{''.join(col_html)}</div>
 </div></div>
 """

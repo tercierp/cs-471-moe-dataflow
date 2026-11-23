@@ -20,6 +20,9 @@ Sets:
     t3       standalone prefills of 16-1024 tokens (CUDA graphs end at 256 tokens), then
              co-location: single prompts of 16, 64 and 256 tokens join a steady decode
              batch of 1 or 8 (colocate.csv, co_b<batch>_p<prompt>.steps.csv)
+    t5       real prompts (SPEED-Bench, benchmarks/real_prompts.py) against random tokens at
+             T4's extremes; each point runs with random then real text on the same server,
+             so the pair shares nodes (<name>.json and <name>_speed.json)
     all      grid + prefill
 """
 
@@ -65,7 +68,8 @@ def points(matrix, which):
             "smoke": [(1, 512, 128), (8, 512, 128)],
             "trace": [(1, 512, 128), (8, 512, 128), (1, 512, 1), (1, 8192, 1)],
             "t4": [p for p in grid if p[2] == 128] + [(1, 8192, 1)],
-            "t3": [(1, p, 1) for p in T3_STANDALONE]}
+            "t3": [(1, p, 1) for p in T3_STANDALONE],
+            "t5": T5_POINTS}
     # Cheapest first: a time-limited job finishes as many points as it can.
     return sorted(dict.fromkeys(sets[which]), key=lambda p: p[0] * (p[1] + p[2]))
 
@@ -81,27 +85,40 @@ T3_PROBES = [16, 64, 256]
 T3_PROBES_PER_SIZE = 12
 T3_BASE_INPUT, T3_BASE_OUTPUT = 512, 4096   # long enough to outlast the probes
 
+# T4's extremes: small batches with short inputs (where TP8 leads), the largest batch,
+# and the longest inputs that fit a batch.
+T5_POINTS = [(1, 512, 128), (8, 512, 128), (32, 4096, 128), (128, 512, 128), (8, 32768, 128)]
+# Prompt files and the pandas the custom dataset loader needs (the image lacks it).
+SCRATCH = Path(os.environ.get("PROJECT_SCRATCH", f"/scratch/{os.environ.get('USER')}/moe-dataflow"))
 
-def bench_cmd(args, batch, input_len, output_len, num_prompts):
+
+def bench_cmd(args, batch, input_len, output_len, num_prompts, text="random"):
+    if text == "random":
+        data = ["--dataset-name", "random", "--random-input-len", str(input_len),
+                "--random-output-len", str(output_len), "--random-range-ratio", "0"]
+    else:  # SPEED-Bench prompts cut to input_len tokens, no chat template
+        data = ["--dataset-name", "custom", "--dataset-path", str(SCRATCH / f"prompts/speed_{input_len}.jsonl"),
+                "--custom-output-len", str(output_len), "--skip-chat-template"]
     return [
         "vllm", "bench", "serve", "--backend", "vllm", "--base-url", args.base_url,
-        "--model", os.environ["MODEL"], "--dataset-name", "random",
-        "--random-input-len", str(input_len), "--random-output-len", str(output_len),
-        "--random-range-ratio", "0", "--ignore-eos", "--temperature", "0",
+        "--model", os.environ["MODEL"], *data, "--ignore-eos", "--temperature", "0",
         "--max-concurrency", str(batch), "--num-prompts", str(num_prompts),
         "--seed", str(args.seed), "--disable-tqdm",
         "--percentile-metrics", "ttft,tpot,itl,e2el", "--metric-percentiles", "50,90,99",
     ]
 
 
-def bench(args, batch, input_len, output_len, num_prompts, result=None, profile=False):
-    cmd = bench_cmd(args, batch, input_len, output_len, num_prompts)
+def bench(args, batch, input_len, output_len, num_prompts, result=None, profile=False, text="random"):
+    cmd = bench_cmd(args, batch, input_len, output_len, num_prompts, text)
     if profile:
         cmd.append("--profile")
     if result:
         cmd += ["--save-result", "--result-dir", str(result.parent), "--result-filename", result.name,
-                "--metadata", f"layout={args.layout}", f"batch={batch}", "text=random"]
-    return subprocess.run(cmd, timeout=args.point_timeout, capture_output=True, text=True)
+                "--metadata", f"layout={args.layout}", f"batch={batch}", f"text={text}"]
+    env = dict(os.environ)
+    if text != "random":
+        env["PYTHONPATH"] = ":".join(filter(None, [str(SCRATCH / "pylib"), env.get("PYTHONPATH")]))
+    return subprocess.run(cmd, timeout=args.point_timeout, capture_output=True, text=True, env=env)
 
 
 def read_steps(server_log, start):
@@ -172,20 +189,21 @@ def step_stats(steps, batch):
     }
 
 
-def run_point(args, out, writer, capacity, batch, input_len, output_len):
-    name = f"b{batch}_i{input_len}_o{output_len}"
-    row = {"layout": args.layout, "text": "random", "batch": batch,
+def run_point(args, out, writer, capacity, batch, input_len, output_len, text="random"):
+    name = f"b{batch}_i{input_len}_o{output_len}" + ("" if text == "random" else f"_{text}")
+    row = {"layout": args.layout, "text": text, "batch": batch,
            "input_len": input_len, "output_len": output_len}
     if capacity and batch * (input_len + output_len) > capacity:
         row["status"] = f"skipped: needs {batch * (input_len + output_len)} > {capacity} KV tokens"
     else:
-        warmup = bench(args, batch, input_len, output_len, batch)
+        warmup = bench(args, batch, input_len, output_len, batch, text=text)
         start = args.server_log.stat().st_size
         result = out / f"{name}.json"
         waves = 4 if batch <= 8 else 3
         # The window analysis/gpm_windows.py averages GPU activity over.
         row["start_epoch"] = round(time.time(), 1)
-        run = bench(args, batch, input_len, output_len, max(waves * batch, 8), result, profile=args.profile)
+        run = bench(args, batch, input_len, output_len, max(waves * batch, 8), result, profile=args.profile,
+                    text=text)
         row["end_epoch"] = round(time.time(), 1)
         time.sleep(2)  # let the last iteration lines reach the log
         steps = read_steps(args.server_log, start)
@@ -205,7 +223,7 @@ def run_point(args, out, writer, capacity, batch, input_len, output_len):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("set", choices=["grid", "prefill", "smoke", "trace", "t4", "t3", "all"])
+    parser.add_argument("set", choices=["grid", "prefill", "smoke", "trace", "t4", "t3", "t5", "all"])
     parser.add_argument("--layout", required=True)
     parser.add_argument("--base-url", required=True)
     parser.add_argument("--server-log", type=Path, required=True)
@@ -227,8 +245,9 @@ def main():
         if f.tell() == 0:
             writer.writeheader()
         for batch, input_len, output_len in points(load_matrix(), args.set):
-            run_point(args, args.out, writer, capacity, batch, input_len, output_len)
-            f.flush()
+            for text in (["random", "speed"] if args.set == "t5" else ["random"]):
+                run_point(args, args.out, writer, capacity, batch, input_len, output_len, text)
+                f.flush()
     if args.set == "t3":
         rows = [colocate(args, args.out, b, p) for b in T3_BASE_BATCHES for p in T3_PROBES]
         with (args.out / "colocate.csv").open("w", newline="") as f:

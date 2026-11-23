@@ -43,7 +43,9 @@ def windows(sweep_dir):
     if not summary.exists():
         return []
     with summary.open() as f:
-        return [(f"b{r['batch']}_i{r['input_len']}_o{r['output_len']}", float(r["start_epoch"]), float(r["end_epoch"]))
+        return [(f"b{r['batch']}_i{r['input_len']}_o{r['output_len']}"
+                 + ("" if r.get("text", "random") == "random" else f"_{r['text']}"),
+                 float(r["start_epoch"]), float(r["end_epoch"]))
                 for r in csv.DictReader(f) if r["status"] == "ok" and r.get("start_epoch")]
 
 
