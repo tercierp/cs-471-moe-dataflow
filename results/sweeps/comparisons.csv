@@ -1,64 +1,64 @@
 compare,a,b,batch,input_len,output_len,metric,runs_a,runs_b,centre_a,centre_b,ratio_b_over_a,verdict,permutation_p
 topology,TEP8 2x4,TEP8 4x2,1,512,1,prefill_step_ms,4,3,123.77,122.65,0.991,ranges overlap,
 topology,TEP8 2x4,TEP8 4x2,1,512,1,ttft_ms,4,3,129.617,128.222,0.989,ranges overlap,
-topology,TEP8 2x4,TEP8 4x2,1,512,128,decode_step_ms,4,4,10.3,11.94,1.159,separated,0.0286
-topology,TEP8 2x4,TEP8 4x2,1,512,128,output_tokens_per_s,4,4,86.306,75.841,0.879,separated,0.0286
-topology,TEP8 2x4,TEP8 4x2,1,512,128,prefill_step_ms,4,4,132.6,125.875,0.949,separated,0.0286
-topology,TEP8 2x4,TEP8 4x2,1,512,128,tpot_ms,4,4,10.546,12.165,1.154,separated,0.0286
-topology,TEP8 2x4,TEP8 4x2,1,512,128,ttft_ms,4,4,138.947,131.404,0.946,separated,0.0286
+topology,TEP8 2x4,TEP8 4x2,1,512,128,decode_step_ms,5,5,10.25,11.94,1.165,separated,0.0079
+topology,TEP8 2x4,TEP8 4x2,1,512,128,output_tokens_per_s,5,5,86.326,75.912,0.879,separated,0.0079
+topology,TEP8 2x4,TEP8 4x2,1,512,128,prefill_step_ms,5,5,132.39,125.12,0.945,separated,0.0079
+topology,TEP8 2x4,TEP8 4x2,1,512,128,tpot_ms,5,5,10.542,12.16,1.153,separated,0.0079
+topology,TEP8 2x4,TEP8 4x2,1,512,128,ttft_ms,5,5,139.042,130.902,0.941,separated,0.0079
 topology,TEP8 2x4,TEP8 4x2,1,2048,1,prefill_step_ms,4,3,146.623,200.885,1.37,separated,0.0571
 topology,TEP8 2x4,TEP8 4x2,1,2048,1,ttft_ms,4,3,155.938,210.28,1.348,separated,0.0571
 topology,TEP8 2x4,TEP8 4x2,1,4096,1,prefill_step_ms,4,3,249.575,382.295,1.532,separated,0.0571
 topology,TEP8 2x4,TEP8 4x2,1,4096,1,ttft_ms,4,3,264.745,396.878,1.499,separated,0.0571
-topology,TEP8 2x4,TEP8 4x2,1,4096,128,decode_step_ms,1,1,10.65,12.4,1.164,single run,
-topology,TEP8 2x4,TEP8 4x2,1,4096,128,output_tokens_per_s,1,1,77.303,63.878,0.826,single run,
-topology,TEP8 2x4,TEP8 4x2,1,4096,128,prefill_step_ms,1,1,247.96,385.0,1.553,single run,
-topology,TEP8 2x4,TEP8 4x2,1,4096,128,tpot_ms,1,1,10.907,12.612,1.156,single run,
-topology,TEP8 2x4,TEP8 4x2,1,4096,128,ttft_ms,1,1,263.336,400.822,1.522,single run,
-topology,TEP8 2x4,TEP8 4x2,1,8192,1,prefill_step_ms,5,4,452.57,755.868,1.67,separated,0.0159
-topology,TEP8 2x4,TEP8 4x2,1,8192,1,ttft_ms,5,4,475.401,780.186,1.641,separated,0.0159
-topology,TEP8 2x4,TEP8 4x2,1,32768,128,decode_step_ms,1,1,10.44,12.28,1.176,single run,
-topology,TEP8 2x4,TEP8 4x2,1,32768,128,output_tokens_per_s,1,1,39.461,27.163,0.688,single run,
-topology,TEP8 2x4,TEP8 4x2,1,32768,128,tpot_ms,1,1,10.556,12.341,1.169,single run,
-topology,TEP8 2x4,TEP8 4x2,1,32768,128,ttft_ms,1,1,1901.114,3140.619,1.652,single run,
-topology,TEP8 2x4,TEP8 4x2,8,512,128,decode_step_ms,4,4,15.865,17.462,1.101,separated,0.0286
-topology,TEP8 2x4,TEP8 4x2,8,512,128,output_tokens_per_s,4,4,413.702,361.86,0.875,separated,0.0286
-topology,TEP8 2x4,TEP8 4x2,8,512,128,tpot_ms,4,4,16.316,17.868,1.095,separated,0.0286
-topology,TEP8 2x4,TEP8 4x2,8,4096,128,decode_step_ms,1,1,16.2,17.92,1.106,single run,
-topology,TEP8 2x4,TEP8 4x2,8,4096,128,output_tokens_per_s,1,1,258.779,189.218,0.731,single run,
-topology,TEP8 2x4,TEP8 4x2,8,4096,128,tpot_ms,1,1,23.731,30.317,1.278,single run,
-topology,TEP8 2x4,TEP8 4x2,8,32768,128,decode_step_ms,1,1,16.51,17.98,1.089,single run,
-topology,TEP8 2x4,TEP8 4x2,8,32768,128,output_tokens_per_s,1,1,62.214,38.73,0.623,single run,
-topology,TEP8 2x4,TEP8 4x2,8,32768,128,tpot_ms,1,1,92.973,147.283,1.584,single run,
-topology,TEP8 2x4,TEP8 4x2,32,512,128,decode_step_ms,1,1,24.69,28.335,1.148,single run,
-topology,TEP8 2x4,TEP8 4x2,32,512,128,output_tokens_per_s,1,1,966.894,769.72,0.796,single run,
-topology,TEP8 2x4,TEP8 4x2,32,512,128,tpot_ms,1,1,28.591,34.284,1.199,single run,
-topology,TEP8 2x4,TEP8 4x2,32,4096,128,decode_step_ms,1,1,25.6,28.87,1.128,single run,
-topology,TEP8 2x4,TEP8 4x2,32,4096,128,output_tokens_per_s,1,1,396.467,262.461,0.662,single run,
-topology,TEP8 2x4,TEP8 4x2,32,4096,128,tpot_ms,1,1,68.433,101.088,1.477,single run,
-topology,TEP8 2x4,TEP8 4x2,32,32768,128,decode_step_ms,1,1,26.36,29.43,1.116,single run,
-topology,TEP8 2x4,TEP8 4x2,32,32768,128,output_tokens_per_s,1,1,68.504,41.327,0.603,single run,
-topology,TEP8 2x4,TEP8 4x2,32,32768,128,tpot_ms,1,1,431.584,719.215,1.666,single run,
-topology,TEP8 2x4,TEP8 4x2,128,512,128,decode_step_ms,1,1,41.28,56.93,1.379,single run,
-topology,TEP8 2x4,TEP8 4x2,128,512,128,output_tokens_per_s,1,1,1799.64,1222.427,0.679,single run,
-topology,TEP8 2x4,TEP8 4x2,128,512,128,tpot_ms,1,1,61.099,87.433,1.431,single run,
-topology,TEP8 2x4,TEP8 4x2,128,4096,128,decode_step_ms,1,1,42.45,57.98,1.366,single run,
-topology,TEP8 2x4,TEP8 4x2,128,4096,128,output_tokens_per_s,1,1,500.5,304.672,0.609,single run,
-topology,TEP8 2x4,TEP8 4x2,128,4096,128,tpot_ms,1,1,239.113,394.54,1.65,single run,
+topology,TEP8 2x4,TEP8 4x2,1,4096,128,decode_step_ms,2,2,10.593,12.325,1.164,separated,0.3333
+topology,TEP8 2x4,TEP8 4x2,1,4096,128,output_tokens_per_s,2,2,77.552,63.982,0.825,separated,0.3333
+topology,TEP8 2x4,TEP8 4x2,1,4096,128,prefill_step_ms,2,2,247.91,382.423,1.543,separated,0.3333
+topology,TEP8 2x4,TEP8 4x2,1,4096,128,tpot_ms,2,2,10.859,12.549,1.156,separated,0.3333
+topology,TEP8 2x4,TEP8 4x2,1,4096,128,ttft_ms,2,2,263.356,398.87,1.515,separated,0.3333
+topology,TEP8 2x4,TEP8 4x2,1,8192,1,prefill_step_ms,6,5,452.245,760.43,1.681,separated,0.0043
+topology,TEP8 2x4,TEP8 4x2,1,8192,1,ttft_ms,6,5,475.667,785.463,1.651,separated,0.0043
+topology,TEP8 2x4,TEP8 4x2,1,32768,128,decode_step_ms,2,2,10.43,12.255,1.175,separated,0.3333
+topology,TEP8 2x4,TEP8 4x2,1,32768,128,output_tokens_per_s,2,2,39.477,27.168,0.688,separated,0.3333
+topology,TEP8 2x4,TEP8 4x2,1,32768,128,tpot_ms,2,2,10.564,12.323,1.167,separated,0.3333
+topology,TEP8 2x4,TEP8 4x2,1,32768,128,ttft_ms,2,2,1897.017,3106.36,1.637,separated,0.3333
+topology,TEP8 2x4,TEP8 4x2,8,512,128,decode_step_ms,5,5,15.84,17.515,1.106,separated,0.0079
+topology,TEP8 2x4,TEP8 4x2,8,512,128,output_tokens_per_s,5,5,412.286,362.105,0.878,separated,0.0079
+topology,TEP8 2x4,TEP8 4x2,8,512,128,tpot_ms,5,5,16.337,17.915,1.097,separated,0.0079
+topology,TEP8 2x4,TEP8 4x2,8,4096,128,decode_step_ms,2,2,16.175,18.535,1.146,separated,0.3333
+topology,TEP8 2x4,TEP8 4x2,8,4096,128,output_tokens_per_s,2,2,259.279,185.059,0.714,separated,0.3333
+topology,TEP8 2x4,TEP8 4x2,8,4096,128,tpot_ms,2,2,23.721,31.187,1.315,separated,0.3333
+topology,TEP8 2x4,TEP8 4x2,8,32768,128,decode_step_ms,2,2,16.49,18.565,1.126,separated,0.3333
+topology,TEP8 2x4,TEP8 4x2,8,32768,128,output_tokens_per_s,2,2,62.029,38.167,0.615,separated,0.3333
+topology,TEP8 2x4,TEP8 4x2,8,32768,128,tpot_ms,2,2,94.082,152.559,1.622,separated,0.3333
+topology,TEP8 2x4,TEP8 4x2,32,512,128,decode_step_ms,2,2,24.675,28.328,1.148,separated,0.3333
+topology,TEP8 2x4,TEP8 4x2,32,512,128,output_tokens_per_s,2,2,967.05,770.052,0.796,separated,0.3333
+topology,TEP8 2x4,TEP8 4x2,32,512,128,tpot_ms,2,2,28.598,34.319,1.2,separated,0.3333
+topology,TEP8 2x4,TEP8 4x2,32,4096,128,decode_step_ms,2,2,25.54,29.828,1.168,separated,0.3333
+topology,TEP8 2x4,TEP8 4x2,32,4096,128,output_tokens_per_s,2,2,396.593,257.468,0.649,separated,0.3333
+topology,TEP8 2x4,TEP8 4x2,32,4096,128,tpot_ms,2,2,67.795,103.083,1.521,separated,0.3333
+topology,TEP8 2x4,TEP8 4x2,32,32768,128,decode_step_ms,2,2,26.227,29.512,1.125,separated,0.3333
+topology,TEP8 2x4,TEP8 4x2,32,32768,128,output_tokens_per_s,2,2,67.959,41.7,0.614,separated,0.3333
+topology,TEP8 2x4,TEP8 4x2,32,32768,128,tpot_ms,2,2,436.211,715.87,1.641,separated,0.3333
+topology,TEP8 2x4,TEP8 4x2,128,512,128,decode_step_ms,2,2,41.34,58.987,1.427,separated,0.3333
+topology,TEP8 2x4,TEP8 4x2,128,512,128,output_tokens_per_s,2,2,1802.991,1200.305,0.666,separated,0.3333
+topology,TEP8 2x4,TEP8 4x2,128,512,128,tpot_ms,2,2,60.969,89.892,1.474,separated,0.3333
+topology,TEP8 2x4,TEP8 4x2,128,4096,128,decode_step_ms,2,2,42.555,58.14,1.366,separated,0.3333
+topology,TEP8 2x4,TEP8 4x2,128,4096,128,output_tokens_per_s,2,2,496.231,305.01,0.615,separated,0.3333
+topology,TEP8 2x4,TEP8 4x2,128,4096,128,tpot_ms,2,2,241.054,392.221,1.627,separated,0.3333
 layout,TP8 2x4,TEP8 2x4,1,512,1,prefill_step_ms,4,4,132.88,123.77,0.931,separated,0.0286
 topology,TP8 2x4,TP8 4x2,1,512,1,prefill_step_ms,4,3,132.88,136.145,1.025,ranges overlap,
 layout,TP8 2x4,TEP8 2x4,1,512,1,ttft_ms,4,4,138.576,129.617,0.935,separated,0.0286
 topology,TP8 2x4,TP8 4x2,1,512,1,ttft_ms,4,3,138.576,142.013,1.025,ranges overlap,
-layout,TP8 2x4,TEP8 2x4,1,512,128,decode_step_ms,5,4,9.49,10.3,1.085,separated,0.0159
-topology,TP8 2x4,TP8 4x2,1,512,128,decode_step_ms,5,4,9.49,11.06,1.165,separated,0.0159
-layout,TP8 2x4,TEP8 2x4,1,512,128,output_tokens_per_s,5,4,92.395,86.306,0.934,separated,0.0159
-topology,TP8 2x4,TP8 4x2,1,512,128,output_tokens_per_s,5,4,92.395,81.759,0.885,separated,0.0159
-layout,TP8 2x4,TEP8 2x4,1,512,128,prefill_step_ms,5,4,134.915,132.6,0.983,ranges overlap,
-topology,TP8 2x4,TP8 4x2,1,512,128,prefill_step_ms,5,4,134.915,127.71,0.947,ranges overlap,
-layout,TP8 2x4,TEP8 2x4,1,512,128,tpot_ms,5,4,9.775,10.546,1.079,separated,0.0159
-topology,TP8 2x4,TP8 4x2,1,512,128,tpot_ms,5,4,9.775,11.29,1.155,separated,0.0159
-layout,TP8 2x4,TEP8 2x4,1,512,128,ttft_ms,5,4,141.981,138.947,0.979,ranges overlap,
-topology,TP8 2x4,TP8 4x2,1,512,128,ttft_ms,5,4,141.981,134.056,0.944,ranges overlap,
+layout,TP8 2x4,TEP8 2x4,1,512,128,decode_step_ms,5,5,9.49,10.25,1.08,separated,0.0079
+topology,TP8 2x4,TP8 4x2,1,512,128,decode_step_ms,5,5,9.49,11.1,1.17,separated,0.0079
+layout,TP8 2x4,TEP8 2x4,1,512,128,output_tokens_per_s,5,5,92.395,86.326,0.934,separated,0.0079
+topology,TP8 2x4,TP8 4x2,1,512,128,output_tokens_per_s,5,5,92.395,81.703,0.884,separated,0.0079
+layout,TP8 2x4,TEP8 2x4,1,512,128,prefill_step_ms,5,5,134.915,132.39,0.981,ranges overlap,
+topology,TP8 2x4,TP8 4x2,1,512,128,prefill_step_ms,5,5,134.915,127.38,0.944,ranges overlap,
+layout,TP8 2x4,TEP8 2x4,1,512,128,tpot_ms,5,5,9.775,10.542,1.078,separated,0.0079
+topology,TP8 2x4,TP8 4x2,1,512,128,tpot_ms,5,5,9.775,11.317,1.158,separated,0.0079
+layout,TP8 2x4,TEP8 2x4,1,512,128,ttft_ms,5,5,141.981,139.042,0.979,ranges overlap,
+topology,TP8 2x4,TP8 4x2,1,512,128,ttft_ms,5,5,141.981,133.392,0.94,ranges overlap,
 layout,TP8 2x4,TEP8 2x4,1,2048,1,prefill_step_ms,3,4,151.845,146.623,0.966,separated,0.0571
 topology,TP8 2x4,TP8 4x2,1,2048,1,prefill_step_ms,3,3,151.845,206.805,1.362,separated,0.1
 layout,TP8 2x4,TEP8 2x4,1,2048,1,ttft_ms,3,4,161.322,155.938,0.967,separated,0.0571
@@ -67,119 +67,119 @@ layout,TP8 2x4,TEP8 2x4,1,4096,1,prefill_step_ms,3,4,253.8,249.575,0.983,separat
 topology,TP8 2x4,TP8 4x2,1,4096,1,prefill_step_ms,3,3,253.8,386.15,1.521,separated,0.1
 layout,TP8 2x4,TEP8 2x4,1,4096,1,ttft_ms,3,4,267.82,264.745,0.989,separated,0.0571
 topology,TP8 2x4,TP8 4x2,1,4096,1,ttft_ms,3,3,267.82,400.32,1.495,separated,0.1
-layout,TP8 2x4,TEP8 2x4,1,4096,128,decode_step_ms,2,1,9.73,10.65,1.095,single run,
-topology,TP8 2x4,TP8 4x2,1,4096,128,decode_step_ms,2,1,9.73,11.36,1.168,single run,
-layout,TP8 2x4,TEP8 2x4,1,4096,128,output_tokens_per_s,2,1,83.241,77.303,0.929,single run,
-topology,TP8 2x4,TP8 4x2,1,4096,128,output_tokens_per_s,2,1,83.241,67.934,0.816,single run,
-layout,TP8 2x4,TEP8 2x4,1,4096,128,prefill_step_ms,2,1,249.938,247.96,0.992,single run,
-topology,TP8 2x4,TP8 4x2,1,4096,128,prefill_step_ms,2,1,249.938,397.525,1.59,single run,
-layout,TP8 2x4,TEP8 2x4,1,4096,128,tpot_ms,2,1,9.95,10.907,1.096,single run,
-topology,TP8 2x4,TP8 4x2,1,4096,128,tpot_ms,2,1,9.95,11.586,1.164,single run,
-layout,TP8 2x4,TEP8 2x4,1,4096,128,ttft_ms,2,1,265.145,263.336,0.993,single run,
-topology,TP8 2x4,TP8 4x2,1,4096,128,ttft_ms,2,1,265.145,412.246,1.555,single run,
-layout,TP8 2x4,TEP8 2x4,1,8192,1,prefill_step_ms,5,5,455.83,452.57,0.993,ranges overlap,
-topology,TP8 2x4,TP8 4x2,1,8192,1,prefill_step_ms,5,4,455.83,755.73,1.658,separated,0.0159
-layout,TP8 2x4,TEP8 2x4,1,8192,1,ttft_ms,5,5,480.165,475.401,0.99,ranges overlap,
-topology,TP8 2x4,TP8 4x2,1,8192,1,ttft_ms,5,4,480.165,779.247,1.623,separated,0.0159
-layout,TP8 2x4,TEP8 2x4,1,32768,128,decode_step_ms,2,1,9.71,10.44,1.075,single run,
-topology,TP8 2x4,TP8 4x2,1,32768,128,decode_step_ms,2,1,9.71,11.33,1.167,single run,
-layout,TP8 2x4,TEP8 2x4,1,32768,128,output_tokens_per_s,2,1,40.462,39.461,0.975,single run,
-topology,TP8 2x4,TP8 4x2,1,32768,128,output_tokens_per_s,2,1,40.462,27.506,0.68,single run,
-layout,TP8 2x4,TEP8 2x4,1,32768,128,tpot_ms,2,1,9.822,10.556,1.075,single run,
-topology,TP8 2x4,TP8 4x2,1,32768,128,tpot_ms,2,1,9.822,11.417,1.162,single run,
-layout,TP8 2x4,TEP8 2x4,1,32768,128,ttft_ms,2,1,1916.338,1901.114,0.992,single run,
-topology,TP8 2x4,TP8 4x2,1,32768,128,ttft_ms,2,1,1916.338,3205.533,1.673,single run,
-layout,TP8 2x4,TEP8 2x4,8,512,128,decode_step_ms,5,4,14.34,15.865,1.106,separated,0.0159
-topology,TP8 2x4,TP8 4x2,8,512,128,decode_step_ms,5,4,14.34,15.995,1.115,separated,0.0159
-layout,TP8 2x4,TEP8 2x4,8,512,128,output_tokens_per_s,5,4,438.748,413.702,0.943,separated,0.0159
-topology,TP8 2x4,TP8 4x2,8,512,128,output_tokens_per_s,5,4,438.748,394.991,0.9,separated,0.0159
-layout,TP8 2x4,TEP8 2x4,8,512,128,tpot_ms,5,4,14.769,16.316,1.105,separated,0.0159
-topology,TP8 2x4,TP8 4x2,8,512,128,tpot_ms,5,4,14.769,16.39,1.11,separated,0.0159
-layout,TP8 2x4,TEP8 2x4,8,4096,128,decode_step_ms,2,1,14.755,16.2,1.098,single run,
-topology,TP8 2x4,TP8 4x2,8,4096,128,decode_step_ms,2,1,14.755,16.42,1.113,single run,
-layout,TP8 2x4,TEP8 2x4,8,4096,128,output_tokens_per_s,2,1,270.749,258.779,0.956,single run,
-topology,TP8 2x4,TP8 4x2,8,4096,128,output_tokens_per_s,2,1,270.749,193.974,0.716,single run,
-layout,TP8 2x4,TEP8 2x4,8,4096,128,tpot_ms,2,1,22.304,23.731,1.064,single run,
-topology,TP8 2x4,TP8 4x2,8,4096,128,tpot_ms,2,1,22.304,28.862,1.294,single run,
-layout,TP8 2x4,TEP8 2x4,8,32768,128,decode_step_ms,2,1,14.97,16.51,1.103,single run,
-topology,TP8 2x4,TP8 4x2,8,32768,128,decode_step_ms,2,1,14.97,16.43,1.098,single run,
-layout,TP8 2x4,TEP8 2x4,8,32768,128,output_tokens_per_s,2,1,62.222,62.214,1.0,single run,
-topology,TP8 2x4,TP8 4x2,8,32768,128,output_tokens_per_s,2,1,62.222,38.044,0.611,single run,
-layout,TP8 2x4,TEP8 2x4,8,32768,128,tpot_ms,2,1,91.481,92.973,1.016,single run,
-topology,TP8 2x4,TP8 4x2,8,32768,128,tpot_ms,2,1,91.481,149.469,1.634,single run,
-layout,TP8 2x4,TEP8 2x4,32,512,128,decode_step_ms,2,1,23.072,24.69,1.07,single run,
-topology,TP8 2x4,TP8 4x2,32,512,128,decode_step_ms,2,1,23.072,26.35,1.142,single run,
-layout,TP8 2x4,TEP8 2x4,32,512,128,output_tokens_per_s,2,1,1015.251,966.894,0.952,single run,
-topology,TP8 2x4,TP8 4x2,32,512,128,output_tokens_per_s,2,1,1015.251,801.602,0.79,single run,
-layout,TP8 2x4,TEP8 2x4,32,512,128,tpot_ms,2,1,27.001,28.591,1.059,single run,
-topology,TP8 2x4,TP8 4x2,32,512,128,tpot_ms,2,1,27.001,32.5,1.204,single run,
-layout,TP8 2x4,TEP8 2x4,32,4096,128,decode_step_ms,2,1,23.85,25.6,1.073,single run,
-topology,TP8 2x4,TP8 4x2,32,4096,128,decode_step_ms,2,1,23.85,27.17,1.139,single run,
-layout,TP8 2x4,TEP8 2x4,32,4096,128,output_tokens_per_s,2,1,345.069,396.467,1.149,single run,
-topology,TP8 2x4,TP8 4x2,32,4096,128,output_tokens_per_s,2,1,345.069,260.531,0.755,single run,
-layout,TP8 2x4,TEP8 2x4,32,4096,128,tpot_ms,2,1,66.805,68.433,1.024,single run,
-topology,TP8 2x4,TP8 4x2,32,4096,128,tpot_ms,2,1,66.805,101.462,1.519,single run,
-layout,TP8 2x4,TEP8 2x4,32,32768,128,decode_step_ms,2,1,25.03,26.36,1.053,single run,
-topology,TP8 2x4,TP8 4x2,32,32768,128,decode_step_ms,2,1,25.03,27.815,1.111,single run,
-layout,TP8 2x4,TEP8 2x4,32,32768,128,output_tokens_per_s,2,1,67.889,68.504,1.009,single run,
-topology,TP8 2x4,TP8 4x2,32,32768,128,output_tokens_per_s,2,1,67.889,40.265,0.593,single run,
-layout,TP8 2x4,TEP8 2x4,32,32768,128,tpot_ms,2,1,436.281,431.584,0.989,single run,
-topology,TP8 2x4,TP8 4x2,32,32768,128,tpot_ms,2,1,436.281,738.585,1.693,single run,
-layout,TP8 2x4,TEP8 2x4,128,512,128,decode_step_ms,2,1,40.953,41.28,1.008,single run,
-topology,TP8 2x4,TP8 4x2,128,512,128,decode_step_ms,2,1,40.953,56.775,1.386,single run,
-layout,TP8 2x4,TEP8 2x4,128,512,128,output_tokens_per_s,2,1,1038.513,1799.64,1.733,single run,
-topology,TP8 2x4,TP8 4x2,128,512,128,output_tokens_per_s,2,1,1038.513,1203.094,1.158,single run,
-layout,TP8 2x4,TEP8 2x4,128,512,128,tpot_ms,2,1,100.313,61.099,0.609,single run,
-topology,TP8 2x4,TP8 4x2,128,512,128,tpot_ms,2,1,100.313,88.501,0.882,single run,
-layout,TP8 2x4,TEP8 2x4,128,4096,128,decode_step_ms,2,1,42.84,42.45,0.991,single run,
-topology,TP8 2x4,TP8 4x2,128,4096,128,decode_step_ms,2,1,42.84,58.11,1.356,single run,
-layout,TP8 2x4,TEP8 2x4,128,4096,128,output_tokens_per_s,2,1,494.166,500.5,1.013,single run,
-topology,TP8 2x4,TP8 4x2,128,4096,128,output_tokens_per_s,2,1,494.166,297.137,0.601,single run,
-layout,TP8 2x4,TEP8 2x4,128,4096,128,tpot_ms,2,1,242.565,239.113,0.986,single run,
-topology,TP8 2x4,TP8 4x2,128,4096,128,tpot_ms,2,1,242.565,404.802,1.669,single run,
+layout,TP8 2x4,TEP8 2x4,1,4096,128,decode_step_ms,2,2,9.73,10.593,1.089,separated,0.3333
+topology,TP8 2x4,TP8 4x2,1,4096,128,decode_step_ms,2,2,9.73,11.35,1.166,separated,0.3333
+layout,TP8 2x4,TEP8 2x4,1,4096,128,output_tokens_per_s,2,2,83.241,77.552,0.932,separated,0.3333
+topology,TP8 2x4,TP8 4x2,1,4096,128,output_tokens_per_s,2,2,83.241,68.091,0.818,separated,0.3333
+layout,TP8 2x4,TEP8 2x4,1,4096,128,prefill_step_ms,2,2,249.938,247.91,0.992,separated,0.3333
+topology,TP8 2x4,TP8 4x2,1,4096,128,prefill_step_ms,2,2,249.938,395.725,1.583,separated,0.3333
+layout,TP8 2x4,TEP8 2x4,1,4096,128,tpot_ms,2,2,9.95,10.859,1.091,separated,0.3333
+topology,TP8 2x4,TP8 4x2,1,4096,128,tpot_ms,2,2,9.95,11.566,1.162,separated,0.3333
+layout,TP8 2x4,TEP8 2x4,1,4096,128,ttft_ms,2,2,265.145,263.356,0.993,separated,0.3333
+topology,TP8 2x4,TP8 4x2,1,4096,128,ttft_ms,2,2,265.145,410.144,1.547,separated,0.3333
+layout,TP8 2x4,TEP8 2x4,1,8192,1,prefill_step_ms,5,6,455.83,452.245,0.992,ranges overlap,
+topology,TP8 2x4,TP8 4x2,1,8192,1,prefill_step_ms,5,5,455.83,761.835,1.671,separated,0.0079
+layout,TP8 2x4,TEP8 2x4,1,8192,1,ttft_ms,5,6,480.165,475.667,0.991,ranges overlap,
+topology,TP8 2x4,TP8 4x2,1,8192,1,ttft_ms,5,5,480.165,785.008,1.635,separated,0.0079
+layout,TP8 2x4,TEP8 2x4,1,32768,128,decode_step_ms,2,2,9.71,10.43,1.074,separated,0.3333
+topology,TP8 2x4,TP8 4x2,1,32768,128,decode_step_ms,2,2,9.71,11.33,1.167,separated,0.3333
+layout,TP8 2x4,TEP8 2x4,1,32768,128,output_tokens_per_s,2,2,40.462,39.477,0.976,separated,0.3333
+topology,TP8 2x4,TP8 4x2,1,32768,128,output_tokens_per_s,2,2,40.462,27.573,0.681,separated,0.3333
+layout,TP8 2x4,TEP8 2x4,1,32768,128,tpot_ms,2,2,9.822,10.564,1.076,separated,0.3333
+topology,TP8 2x4,TP8 4x2,1,32768,128,tpot_ms,2,2,9.822,11.415,1.162,separated,0.3333
+layout,TP8 2x4,TEP8 2x4,1,32768,128,ttft_ms,2,2,1916.338,1897.017,0.99,separated,0.3333
+topology,TP8 2x4,TP8 4x2,1,32768,128,ttft_ms,2,2,1916.338,3193.149,1.666,separated,0.3333
+layout,TP8 2x4,TEP8 2x4,8,512,128,decode_step_ms,5,5,14.34,15.84,1.105,separated,0.0079
+topology,TP8 2x4,TP8 4x2,8,512,128,decode_step_ms,5,5,14.34,16.01,1.116,separated,0.0079
+layout,TP8 2x4,TEP8 2x4,8,512,128,output_tokens_per_s,5,5,438.748,412.286,0.94,separated,0.0079
+topology,TP8 2x4,TP8 4x2,8,512,128,output_tokens_per_s,5,5,438.748,395.94,0.902,separated,0.0079
+layout,TP8 2x4,TEP8 2x4,8,512,128,tpot_ms,5,5,14.769,16.337,1.106,separated,0.0079
+topology,TP8 2x4,TP8 4x2,8,512,128,tpot_ms,5,5,14.769,16.374,1.109,separated,0.0079
+layout,TP8 2x4,TEP8 2x4,8,4096,128,decode_step_ms,2,2,14.755,16.175,1.096,separated,0.3333
+topology,TP8 2x4,TP8 4x2,8,4096,128,decode_step_ms,2,2,14.755,16.39,1.111,separated,0.3333
+layout,TP8 2x4,TEP8 2x4,8,4096,128,output_tokens_per_s,2,2,270.749,259.279,0.958,separated,0.3333
+topology,TP8 2x4,TP8 4x2,8,4096,128,output_tokens_per_s,2,2,270.749,193.391,0.714,separated,0.3333
+layout,TP8 2x4,TEP8 2x4,8,4096,128,tpot_ms,2,2,22.304,23.721,1.064,separated,0.3333
+topology,TP8 2x4,TP8 4x2,8,4096,128,tpot_ms,2,2,22.304,28.895,1.296,separated,0.3333
+layout,TP8 2x4,TEP8 2x4,8,32768,128,decode_step_ms,2,2,14.97,16.49,1.102,separated,0.3333
+topology,TP8 2x4,TP8 4x2,8,32768,128,decode_step_ms,2,2,14.97,16.46,1.1,separated,0.3333
+layout,TP8 2x4,TEP8 2x4,8,32768,128,output_tokens_per_s,2,2,62.222,62.029,0.997,ranges overlap,
+topology,TP8 2x4,TP8 4x2,8,32768,128,output_tokens_per_s,2,2,62.222,38.092,0.612,separated,0.3333
+layout,TP8 2x4,TEP8 2x4,8,32768,128,tpot_ms,2,2,91.481,94.082,1.028,separated,0.3333
+topology,TP8 2x4,TP8 4x2,8,32768,128,tpot_ms,2,2,91.481,150.794,1.648,separated,0.3333
+layout,TP8 2x4,TEP8 2x4,32,512,128,decode_step_ms,2,2,23.072,24.675,1.069,separated,0.3333
+topology,TP8 2x4,TP8 4x2,32,512,128,decode_step_ms,2,2,23.072,26.25,1.138,separated,0.3333
+layout,TP8 2x4,TEP8 2x4,32,512,128,output_tokens_per_s,2,2,1015.251,967.05,0.953,separated,0.3333
+topology,TP8 2x4,TP8 4x2,32,512,128,output_tokens_per_s,2,2,1015.251,808.517,0.796,separated,0.3333
+layout,TP8 2x4,TEP8 2x4,32,512,128,tpot_ms,2,2,27.001,28.598,1.059,separated,0.3333
+topology,TP8 2x4,TP8 4x2,32,512,128,tpot_ms,2,2,27.001,32.393,1.2,separated,0.3333
+layout,TP8 2x4,TEP8 2x4,32,4096,128,decode_step_ms,2,2,23.85,25.54,1.071,separated,0.3333
+topology,TP8 2x4,TP8 4x2,32,4096,128,decode_step_ms,2,2,23.85,27.178,1.14,separated,0.3333
+layout,TP8 2x4,TEP8 2x4,32,4096,128,output_tokens_per_s,2,2,345.069,396.593,1.149,ranges overlap,
+topology,TP8 2x4,TP8 4x2,32,4096,128,output_tokens_per_s,2,2,345.069,260.089,0.754,separated,0.3333
+layout,TP8 2x4,TEP8 2x4,32,4096,128,tpot_ms,2,2,66.805,67.795,1.015,separated,0.3333
+topology,TP8 2x4,TP8 4x2,32,4096,128,tpot_ms,2,2,66.805,101.66,1.522,separated,0.3333
+layout,TP8 2x4,TEP8 2x4,32,32768,128,decode_step_ms,2,2,25.03,26.227,1.048,separated,0.3333
+topology,TP8 2x4,TP8 4x2,32,32768,128,decode_step_ms,2,2,25.03,29.057,1.161,separated,0.3333
+layout,TP8 2x4,TEP8 2x4,32,32768,128,output_tokens_per_s,2,2,67.889,67.959,1.001,ranges overlap,
+topology,TP8 2x4,TP8 4x2,32,32768,128,output_tokens_per_s,2,2,67.889,40.014,0.589,separated,0.3333
+layout,TP8 2x4,TEP8 2x4,32,32768,128,tpot_ms,2,2,436.281,436.211,1.0,ranges overlap,
+topology,TP8 2x4,TP8 4x2,32,32768,128,tpot_ms,2,2,436.281,745.643,1.709,separated,0.3333
+layout,TP8 2x4,TEP8 2x4,128,512,128,decode_step_ms,2,2,40.953,41.34,1.009,separated,0.3333
+topology,TP8 2x4,TP8 4x2,128,512,128,decode_step_ms,2,2,40.953,56.598,1.382,separated,0.3333
+layout,TP8 2x4,TEP8 2x4,128,512,128,output_tokens_per_s,2,2,1038.513,1802.991,1.736,separated,0.3333
+topology,TP8 2x4,TP8 4x2,128,512,128,output_tokens_per_s,2,2,1038.513,1206.307,1.162,ranges overlap,
+layout,TP8 2x4,TEP8 2x4,128,512,128,tpot_ms,2,2,100.313,60.969,0.608,separated,0.3333
+topology,TP8 2x4,TP8 4x2,128,512,128,tpot_ms,2,2,100.313,88.327,0.881,ranges overlap,
+layout,TP8 2x4,TEP8 2x4,128,4096,128,decode_step_ms,2,2,42.84,42.555,0.993,ranges overlap,
+topology,TP8 2x4,TP8 4x2,128,4096,128,decode_step_ms,2,2,42.84,57.995,1.354,separated,0.3333
+layout,TP8 2x4,TEP8 2x4,128,4096,128,output_tokens_per_s,2,2,494.166,496.231,1.004,ranges overlap,
+topology,TP8 2x4,TP8 4x2,128,4096,128,output_tokens_per_s,2,2,494.166,296.752,0.601,separated,0.3333
+layout,TP8 2x4,TEP8 2x4,128,4096,128,tpot_ms,2,2,242.565,241.054,0.994,ranges overlap,
+topology,TP8 2x4,TP8 4x2,128,4096,128,tpot_ms,2,2,242.565,405.471,1.672,separated,0.3333
 layout,TP8 4x2,TEP8 4x2,1,512,1,prefill_step_ms,3,3,136.145,122.65,0.901,separated,0.1
 layout,TP8 4x2,TEP8 4x2,1,512,1,ttft_ms,3,3,142.013,128.222,0.903,separated,0.1
-layout,TP8 4x2,TEP8 4x2,1,512,128,decode_step_ms,4,4,11.06,11.94,1.08,separated,0.0286
-layout,TP8 4x2,TEP8 4x2,1,512,128,output_tokens_per_s,4,4,81.759,75.841,0.928,separated,0.0286
-layout,TP8 4x2,TEP8 4x2,1,512,128,prefill_step_ms,4,4,127.71,125.875,0.986,ranges overlap,
-layout,TP8 4x2,TEP8 4x2,1,512,128,tpot_ms,4,4,11.29,12.165,1.078,separated,0.0286
-layout,TP8 4x2,TEP8 4x2,1,512,128,ttft_ms,4,4,134.056,131.404,0.98,ranges overlap,
+layout,TP8 4x2,TEP8 4x2,1,512,128,decode_step_ms,5,5,11.1,11.94,1.076,separated,0.0079
+layout,TP8 4x2,TEP8 4x2,1,512,128,output_tokens_per_s,5,5,81.703,75.912,0.929,separated,0.0079
+layout,TP8 4x2,TEP8 4x2,1,512,128,prefill_step_ms,5,5,127.38,125.12,0.982,ranges overlap,
+layout,TP8 4x2,TEP8 4x2,1,512,128,tpot_ms,5,5,11.317,12.16,1.074,separated,0.0079
+layout,TP8 4x2,TEP8 4x2,1,512,128,ttft_ms,5,5,133.392,130.902,0.981,ranges overlap,
 layout,TP8 4x2,TEP8 4x2,1,2048,1,prefill_step_ms,3,3,206.805,200.885,0.971,separated,0.1
 layout,TP8 4x2,TEP8 4x2,1,2048,1,ttft_ms,3,3,216.369,210.28,0.972,separated,0.1
 layout,TP8 4x2,TEP8 4x2,1,4096,1,prefill_step_ms,3,3,386.15,382.295,0.99,ranges overlap,
 layout,TP8 4x2,TEP8 4x2,1,4096,1,ttft_ms,3,3,400.32,396.878,0.991,ranges overlap,
-layout,TP8 4x2,TEP8 4x2,1,4096,128,decode_step_ms,1,1,11.36,12.4,1.092,single run,
-layout,TP8 4x2,TEP8 4x2,1,4096,128,output_tokens_per_s,1,1,67.934,63.878,0.94,single run,
-layout,TP8 4x2,TEP8 4x2,1,4096,128,prefill_step_ms,1,1,397.525,385.0,0.968,single run,
-layout,TP8 4x2,TEP8 4x2,1,4096,128,tpot_ms,1,1,11.586,12.612,1.089,single run,
-layout,TP8 4x2,TEP8 4x2,1,4096,128,ttft_ms,1,1,412.246,400.822,0.972,single run,
-layout,TP8 4x2,TEP8 4x2,1,8192,1,prefill_step_ms,4,4,755.73,755.868,1.0,ranges overlap,
-layout,TP8 4x2,TEP8 4x2,1,8192,1,ttft_ms,4,4,779.247,780.186,1.001,ranges overlap,
-layout,TP8 4x2,TEP8 4x2,1,32768,128,decode_step_ms,1,1,11.33,12.28,1.084,single run,
-layout,TP8 4x2,TEP8 4x2,1,32768,128,output_tokens_per_s,1,1,27.506,27.163,0.988,single run,
-layout,TP8 4x2,TEP8 4x2,1,32768,128,tpot_ms,1,1,11.417,12.341,1.081,single run,
-layout,TP8 4x2,TEP8 4x2,1,32768,128,ttft_ms,1,1,3205.533,3140.619,0.98,single run,
-layout,TP8 4x2,TEP8 4x2,8,512,128,decode_step_ms,4,4,15.995,17.462,1.092,separated,0.0286
-layout,TP8 4x2,TEP8 4x2,8,512,128,output_tokens_per_s,4,4,394.991,361.86,0.916,separated,0.0286
-layout,TP8 4x2,TEP8 4x2,8,512,128,tpot_ms,4,4,16.39,17.868,1.09,separated,0.0286
-layout,TP8 4x2,TEP8 4x2,8,4096,128,decode_step_ms,1,1,16.42,17.92,1.091,single run,
-layout,TP8 4x2,TEP8 4x2,8,4096,128,output_tokens_per_s,1,1,193.974,189.218,0.975,single run,
-layout,TP8 4x2,TEP8 4x2,8,4096,128,tpot_ms,1,1,28.862,30.317,1.05,single run,
-layout,TP8 4x2,TEP8 4x2,8,32768,128,decode_step_ms,1,1,16.43,17.98,1.094,single run,
-layout,TP8 4x2,TEP8 4x2,8,32768,128,output_tokens_per_s,1,1,38.044,38.73,1.018,single run,
-layout,TP8 4x2,TEP8 4x2,8,32768,128,tpot_ms,1,1,149.469,147.283,0.985,single run,
-layout,TP8 4x2,TEP8 4x2,32,512,128,decode_step_ms,1,1,26.35,28.335,1.075,single run,
-layout,TP8 4x2,TEP8 4x2,32,512,128,output_tokens_per_s,1,1,801.602,769.72,0.96,single run,
-layout,TP8 4x2,TEP8 4x2,32,512,128,tpot_ms,1,1,32.5,34.284,1.055,single run,
-layout,TP8 4x2,TEP8 4x2,32,4096,128,decode_step_ms,1,1,27.17,28.87,1.063,single run,
-layout,TP8 4x2,TEP8 4x2,32,4096,128,output_tokens_per_s,1,1,260.531,262.461,1.007,single run,
-layout,TP8 4x2,TEP8 4x2,32,4096,128,tpot_ms,1,1,101.462,101.088,0.996,single run,
-layout,TP8 4x2,TEP8 4x2,32,32768,128,decode_step_ms,1,1,27.815,29.43,1.058,single run,
-layout,TP8 4x2,TEP8 4x2,32,32768,128,output_tokens_per_s,1,1,40.265,41.327,1.026,single run,
-layout,TP8 4x2,TEP8 4x2,32,32768,128,tpot_ms,1,1,738.585,719.215,0.974,single run,
-layout,TP8 4x2,TEP8 4x2,128,512,128,decode_step_ms,1,1,56.775,56.93,1.003,single run,
-layout,TP8 4x2,TEP8 4x2,128,512,128,output_tokens_per_s,1,1,1203.094,1222.427,1.016,single run,
-layout,TP8 4x2,TEP8 4x2,128,512,128,tpot_ms,1,1,88.501,87.433,0.988,single run,
-layout,TP8 4x2,TEP8 4x2,128,4096,128,decode_step_ms,1,1,58.11,57.98,0.998,single run,
-layout,TP8 4x2,TEP8 4x2,128,4096,128,output_tokens_per_s,1,1,297.137,304.672,1.025,single run,
-layout,TP8 4x2,TEP8 4x2,128,4096,128,tpot_ms,1,1,404.802,394.54,0.975,single run,
+layout,TP8 4x2,TEP8 4x2,1,4096,128,decode_step_ms,2,2,11.35,12.325,1.086,separated,0.3333
+layout,TP8 4x2,TEP8 4x2,1,4096,128,output_tokens_per_s,2,2,68.091,63.982,0.94,separated,0.3333
+layout,TP8 4x2,TEP8 4x2,1,4096,128,prefill_step_ms,2,2,395.725,382.423,0.966,separated,0.3333
+layout,TP8 4x2,TEP8 4x2,1,4096,128,tpot_ms,2,2,11.566,12.549,1.085,separated,0.3333
+layout,TP8 4x2,TEP8 4x2,1,4096,128,ttft_ms,2,2,410.144,398.87,0.973,separated,0.3333
+layout,TP8 4x2,TEP8 4x2,1,8192,1,prefill_step_ms,5,5,761.835,760.43,0.998,ranges overlap,
+layout,TP8 4x2,TEP8 4x2,1,8192,1,ttft_ms,5,5,785.008,785.463,1.001,ranges overlap,
+layout,TP8 4x2,TEP8 4x2,1,32768,128,decode_step_ms,2,2,11.33,12.255,1.082,separated,0.3333
+layout,TP8 4x2,TEP8 4x2,1,32768,128,output_tokens_per_s,2,2,27.573,27.168,0.985,separated,0.3333
+layout,TP8 4x2,TEP8 4x2,1,32768,128,tpot_ms,2,2,11.415,12.323,1.08,separated,0.3333
+layout,TP8 4x2,TEP8 4x2,1,32768,128,ttft_ms,2,2,3193.149,3106.36,0.973,separated,0.3333
+layout,TP8 4x2,TEP8 4x2,8,512,128,decode_step_ms,5,5,16.01,17.515,1.094,separated,0.0079
+layout,TP8 4x2,TEP8 4x2,8,512,128,output_tokens_per_s,5,5,395.94,362.105,0.915,separated,0.0079
+layout,TP8 4x2,TEP8 4x2,8,512,128,tpot_ms,5,5,16.374,17.915,1.094,separated,0.0079
+layout,TP8 4x2,TEP8 4x2,8,4096,128,decode_step_ms,2,2,16.39,18.535,1.131,separated,0.3333
+layout,TP8 4x2,TEP8 4x2,8,4096,128,output_tokens_per_s,2,2,193.391,185.059,0.957,separated,0.3333
+layout,TP8 4x2,TEP8 4x2,8,4096,128,tpot_ms,2,2,28.895,31.187,1.079,separated,0.3333
+layout,TP8 4x2,TEP8 4x2,8,32768,128,decode_step_ms,2,2,16.46,18.565,1.128,separated,0.3333
+layout,TP8 4x2,TEP8 4x2,8,32768,128,output_tokens_per_s,2,2,38.092,38.167,1.002,ranges overlap,
+layout,TP8 4x2,TEP8 4x2,8,32768,128,tpot_ms,2,2,150.794,152.559,1.012,ranges overlap,
+layout,TP8 4x2,TEP8 4x2,32,512,128,decode_step_ms,2,2,26.25,28.328,1.079,separated,0.3333
+layout,TP8 4x2,TEP8 4x2,32,512,128,output_tokens_per_s,2,2,808.517,770.052,0.952,separated,0.3333
+layout,TP8 4x2,TEP8 4x2,32,512,128,tpot_ms,2,2,32.393,34.319,1.059,separated,0.3333
+layout,TP8 4x2,TEP8 4x2,32,4096,128,decode_step_ms,2,2,27.178,29.828,1.098,separated,0.3333
+layout,TP8 4x2,TEP8 4x2,32,4096,128,output_tokens_per_s,2,2,260.089,257.468,0.99,ranges overlap,
+layout,TP8 4x2,TEP8 4x2,32,4096,128,tpot_ms,2,2,101.66,103.083,1.014,ranges overlap,
+layout,TP8 4x2,TEP8 4x2,32,32768,128,decode_step_ms,2,2,29.057,29.512,1.016,ranges overlap,
+layout,TP8 4x2,TEP8 4x2,32,32768,128,output_tokens_per_s,2,2,40.014,41.7,1.042,separated,0.3333
+layout,TP8 4x2,TEP8 4x2,32,32768,128,tpot_ms,2,2,745.643,715.87,0.96,separated,0.3333
+layout,TP8 4x2,TEP8 4x2,128,512,128,decode_step_ms,2,2,56.598,58.987,1.042,separated,0.3333
+layout,TP8 4x2,TEP8 4x2,128,512,128,output_tokens_per_s,2,2,1206.307,1200.305,0.995,ranges overlap,
+layout,TP8 4x2,TEP8 4x2,128,512,128,tpot_ms,2,2,88.327,89.892,1.018,ranges overlap,
+layout,TP8 4x2,TEP8 4x2,128,4096,128,decode_step_ms,2,2,57.995,58.14,1.003,ranges overlap,
+layout,TP8 4x2,TEP8 4x2,128,4096,128,output_tokens_per_s,2,2,296.752,305.01,1.028,separated,0.3333
+layout,TP8 4x2,TEP8 4x2,128,4096,128,tpot_ms,2,2,405.471,392.221,0.967,separated,0.3333

@@ -273,13 +273,14 @@ def t4_winner():
                 if not (a and e):
                     continue
                 ratio = float(e["centre"]) / float(a["centre"])
-                # A winner only when both sides were repeated and their ranges are apart;
-                # a single run has min = max and cannot show one.
-                repeated = int(a["runs"]) >= 2 and int(e["runs"]) >= 2
+                # A winner only when both sides ran at least 3 times and their ranges are
+                # apart: with 2 runs against 2, ranges are apart by chance 1 time in 3;
+                # with 3 against 3, 1 in 10 (status report, Section 3.1).
+                repeated = int(a["runs"]) >= 3 and int(e["runs"]) >= 3
                 overlap = float(e["min"]) <= float(a["max"]) and float(a["min"]) <= float(e["max"])
                 grid[i][j] = ratio
                 stalls = stalled(a, b, inp) + stalled(e, b, inp)
-                mark = "*" if repeated and not overlap else ("" if repeated else "¹")
+                mark = "*" if repeated and not overlap else ("" if repeated or min(int(a["runs"]), int(e["runs"])) > 1 else "¹")
                 mark += "†" if stalls else ""
                 ax.text(j, i, f"{ratio:.2f}{mark}", ha="center", va="center", fontsize=7,
                         color="white" if abs(ratio - 1) > 0.3 else "black")

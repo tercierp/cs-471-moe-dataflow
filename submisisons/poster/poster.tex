@@ -1,0 +1,199 @@
+% CS-471 poster, A0 portrait. Compile with pdflatex (Overleaf: TeX Live 2023+).
+% Figures are the report's: upload submisisons/figures/ next to this file as figures/.
+\documentclass[25pt, a0paper, portrait, margin=0mm, innermargin=14mm,
+               blockverticalspace=14mm, colspace=14mm, subcolspace=8mm]{tikzposter}
+\usepackage[utf8]{inputenc}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\graphicspath{{../figures/}{figures/}}
+
+% Same blue and orange as the figures (TP8 / TEP8, 2x4 / 4x2).
+\definecolorstyle{moe}{
+    \definecolor{colorOne}{HTML}{2F5D8A}
+    \definecolor{colorTwo}{HTML}{DD8452}
+    \definecolor{colorThree}{HTML}{EEF2F6}
+}{
+    \colorlet{backgroundcolor}{white}
+    \colorlet{framecolor}{colorOne}
+    \colorlet{titlefgcolor}{white}
+    \colorlet{titlebgcolor}{colorOne}
+    \colorlet{blocktitlebgcolor}{colorOne}
+    \colorlet{blocktitlefgcolor}{white}
+    \colorlet{blockbodybgcolor}{white}
+    \colorlet{blockbodyfgcolor}{black}
+    \colorlet{innerblocktitlebgcolor}{colorThree}
+    \colorlet{innerblocktitlefgcolor}{black}
+    \colorlet{innerblockbodybgcolor}{colorThree}
+    \colorlet{innerblockbodyfgcolor}{black}
+    \colorlet{notefgcolor}{black}
+    \colorlet{notebgcolor}{colorThree}
+    \colorlet{notefrcolor}{colorTwo}
+}
+\usetheme{Simple}
+\usecolorstyle{moe}
+
+% A key number with its one-line meaning.
+\newcommand{\keynum}[2]{%
+    \begin{minipage}[t]{0.31\linewidth}\centering
+    {\fontsize{64}{70}\selectfont\bfseries\color{colorOne}#1}\\[4mm]
+    {\normalsize #2}
+    \end{minipage}}
+
+\title{Where the Time Goes: Serving GLM-5.3-Flash on 8 H100s}
+\author{Paul Tercier \quad Saransh Chopra \quad Simon Schranz}
+\institute{CS-471, EPFL \quad·\quad SCITAS Kuma cluster \quad·\quad vLLM 0.28.1rc1}
+
+\begin{document}
+\maketitle[width=0.94\paperwidth]
+
+% Three numbers a passer-by should leave with.
+\block{}{
+    \centering
+    \keynum{+315\,ms}{4 nodes instead of 2 add this to an\\8192-token prefill: all of it all-reduce transfer}\hfill
+    \keynum{3--4$\times$}{longer decode step when a 16-token\\prompt joins it: the step leaves the CUDA graph}\hfill
+    \keynum{41\%}{throughput lost on 4$\times$2 at worst;\\layout (TP8 vs TEP8) moves it by under 9\%}
+}
+
+\begin{columns}
+
+% ---------------------------------------------------------------- column 1
+\column{0.33}
+
+\block{Question}{
+    An MoE model this size cannot sit on one GPU, so every forward pass is split over GPUs and nodes and pays for
+    HBM reads and all-reduces on top of arithmetic. We ask:
+    \begin{itemize}
+        \item \textbf{H1} Are prefill and decode limited by different resources?
+        \item \textbf{H2} Is there one best parallel layout across batch, input length and topology?
+    \end{itemize}
+}
+
+\block{Setup}{
+    \textbf{GLM-5.3-Flash}: 320B parameters, 18B active; 45 layers (34 KDA, 11 MLA); 288 experts per MoE layer,
+    top-8, 25\,MB each in FP8.
+
+    \vspace{6mm}
+    \begin{tabular}{@{}ll@{}}
+        \toprule
+        \textbf{Layouts} & TP8: every matrix over 8 GPUs \\
+                         & TEP8: whole experts, 36 per GPU \\
+        \textbf{Topologies} & 2$\times$4: two full nodes \\
+                            & 4$\times$2: four half nodes \\
+        \textbf{Links} & NVLink in a node, 2$\times$200\,Gb/s IB \\
+        \bottomrule
+    \end{tabular}
+
+    \vspace{6mm}
+    Both layouts run 2 all-reduces per layer, 91 per pass. Pipeline layouts do not load in vLLM for this model.
+}
+
+\block{Method without hardware counters}{
+    Kuma blocks GPU counters, so we combine:
+    \begin{itemize}
+        \item \textbf{Kernel timelines} of all 8 GPUs (PyTorch profiler), split per step into exclusive parts:
+        \[ t_\text{step} = t_\text{comp} + t_\text{comm} + t_\text{wait} + t_\text{idle} \]
+        Transfer = the shortest time any GPU spent in an all-reduce; the rest is waiting for peers.
+        \item \textbf{Roofline} from the checkpoint's exact weight shapes, with measured
+        $P = 1.40$\,PFLOP/s (FP8) and $B = 2.28$\,TB/s.
+        \item \textbf{All-reduce model} from \texttt{nccl-tests}, interpolated at each message size.
+    \end{itemize}
+}
+
+\block{Experiments}{
+    \begin{tabular}{@{}lp{0.72\linewidth}@{}}
+        \textbf{T2} & traces: decode batch 1, 8; prefill 512, 8192 tokens \\
+        \textbf{T3} & prefill 16--1024 tokens; prompts joining a decode batch \\
+        \textbf{T4} & grid: batch 1--128 $\times$ input 512--32K, 2--5 runs each \\
+    \end{tabular}
+}
+
+% ---------------------------------------------------------------- column 2
+\column{0.34}
+
+\block{Where the step time goes (T2)}{
+    \includegraphics[width=\linewidth]{breakdown.pdf}
+
+    \vspace{4mm}
+    \begin{itemize}
+        \item \textbf{Decode} (batch 1, TP8): 57\% compute, 23\% transfer, 17\% idle. Routed experts are only
+        1.3 of 10\,ms.
+        \item \textbf{Long prefill}: compute and transfer split evenly (241 vs 200\,ms), no overlap.
+        \item \textbf{Short prefill}: GPUs wait half the step for each other; above 256 tokens each GPU runs at the
+        speed of its CPU launching kernels.
+    \end{itemize}
+}
+
+\block{Compute- or memory-bound? (H1)}{
+    \begin{minipage}[t]{0.52\linewidth}
+        \vspace{0pt}
+        \includegraphics[width=\linewidth]{roofline.pdf}
+    \end{minipage}\hfill
+    \begin{minipage}[t]{0.45\linewidth}
+        \vspace{0pt}
+        Decode sits at 1--9 FLOP/B, two orders below the ridge (614): memory-bound.
+
+        \vspace{4mm}
+        Even an 8192-token pass stays below the ridge for every kernel family; experts would turn compute-bound
+        only from about 15K tokens.
+    \end{minipage}
+
+    \vspace{4mm}
+    \textbf{H1 holds for decode, partly for prefill.}
+}
+
+\block{TP8 against TEP8}{
+    Same all-reduces, same transfer time. TEP8 decode steps are longer by \emph{waiting}: the GPU holding the most
+    active experts finishes each layer last (2.6$\times$ the average at batch 1), and which GPU that is changes
+    every layer. TEP8 is 2\% faster in an 8192-token pass only because vLLM gives it faster expert kernels.
+}
+
+% ---------------------------------------------------------------- column 3
+\column{0.33}
+
+\block{Topology: the extra time is transfer}{
+    \begin{tabular}{@{}lrr@{}}
+        \toprule
+        8192-token pass, TP8 & 2$\times$4 & 4$\times$2 \\
+        \midrule
+        Compute (ms)           & 241 & 240 \\
+        All-reduce transfer    & 200 & 518 \\
+        Waiting                & 4.5 & 4.6 \\
+        \midrule
+        Model, transfer        & 200 & 399--431 \\
+        \bottomrule
+    \end{tabular}
+
+    \vspace{5mm}
+    The model is exact on two nodes but 18--30\% short on four: in the server, large all-reduces run slower than
+    in isolation. Decode matches it (+1.6 vs 1.7\,ms).
+}
+
+\block{Co-location and the 256-token cliff (T3)}{
+    \includegraphics[width=\linewidth]{t3.pdf}
+
+    \vspace{4mm}
+    A pass jumps by 89\,ms past 256 tokens, where CUDA graphs end. A 16--64-token prompt adds 26--31\,ms to a
+    decode step; extra expert reads explain only 2.5--7\,ms.
+}
+
+\block{Best layout per regime (H2, T4)}{
+    \includegraphics[width=\linewidth]{t4_winner.pdf}
+
+    \vspace{4mm}
+    TP8 leads by 6--9\% at small batches with short inputs and ties elsewhere.
+    \textbf{H2 does not hold}: topology matters far more than layout.
+}
+
+\block{Takeaways}{
+    \begin{itemize}
+        \item Serve on as few nodes as possible, with TP8.
+        \item vLLM: CUDA graphs above 256 tokens and for mixed steps; TEP8's expert kernels under TP8;
+        balance hot experts across GPUs.
+        \item Calibrate multi-node all-reduce models inside the running server.
+    \end{itemize}
+}
+
+\end{columns}
+
+\end{document}

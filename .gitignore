@@ -37,3 +37,5 @@ hf_cache/
 
 # Raw profiler traces (hundreds of MB per run; summaries are committed)
 results/sweeps/*/torch/
+submisisons/preview/report.html
+submisisons/poster/layout_preview.html
