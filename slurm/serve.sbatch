@@ -49,6 +49,10 @@ if [[ -n ${CG_MAX:-} || -n ${CG_MODE:-} ]]; then
 fi
 [[ -n ${ROUTER_LOG:-} ]] && COMPILATION_CONFIG='{"mode":"NONE","cudagraph_mode":"NONE"}'
 VARIANT=${CG_MAX:+-cg$CG_MAX}${CG_MODE:+-cg${CG_MODE,,}}
+# T7: NCCL settings reach the workers through the environment (apptainer passes it on).
+#   T7=1 (suffix -t7, also for the default repeat)  NCCL_ALGO=Ring|Tree  NCCL_MIN_NCHANNELS=8
+#   NCCL_DEBUG_SUBSYS=INIT,TUNING logs the algorithm and channels NCCL picks
+VARIANT+=${T7:+-t7}${NCCL_ALGO:+-nccl${NCCL_ALGO,,}}${NCCL_MIN_NCHANNELS:+-ch$NCCL_MIN_NCHANNELS}
 if [[ -n ${EPLB:-} ]]; then
     [[ $LAYOUT == TEP8 ]] || { echo "EPLB needs TEP8"; exit 1; }
     # Rebalance every 1000 steps from the last 1000: the first rebalance falls in the

@@ -70,6 +70,8 @@ def trace_runs():
     """{(layout, topology): trace_summary rows by point}, latest run per configuration."""
     runs = {}
     for summary in sorted(SWEEPS.glob("*-torchprof/trace_summary.csv")):
+        if summary.parent.name.count("-") != 3:   # T7 variants (-ncclring-torchprof, ...) are not T2
+            continue
         job, layout, topology = summary.parent.name.split("-")[:3]
         with summary.open() as f:
             runs[(layout, topology)] = {r["point"]: {k: (float(v) if k not in ("point", "phase") else v)
