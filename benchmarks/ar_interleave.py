@@ -8,6 +8,8 @@ CUDA events around the all-reduce only:
     back_to_back   all-reduce after all-reduce (nccl-tests' pattern)
     gemm           a BF16 GEMM of ~2.6 ms before each all-reduce (the server's pattern)
     sleep          a GPU spin of the same length before each (busy stream, idle SMs and HBM)
+    pynccl_gemm    the gemm pattern through vLLM's own NCCL wrapper (PyNcclCommunicator), as the server
+    mem90_gemm     pynccl_gemm with 90% of GPU memory allocated, as vLLM's KV cache does
 Rank 0 prints one JSON line per pattern: median and p10/p90 all-reduce time in ms.
 """
 
@@ -48,17 +50,24 @@ def main():
     torch.cuda.synchronize()
     cycles = int(10_000_000 * gemm_ms * reps / s.elapsed_time(e))
 
+    from vllm.distributed.device_communicators.pynccl import PyNcclCommunicator
+    pynccl = PyNcclCommunicator(dist.new_group(backend="gloo"), device=torch.device("cuda", local))
+    out = torch.empty_like(x)
+
     def run(pattern):
         times = []
         for i in range(WARMUP + ITERS):
-            if pattern == "gemm":
+            if pattern in ("gemm", "pynccl_gemm", "mem90_gemm"):
                 for _ in range(reps):
                     a @ w
             elif pattern == "sleep":
                 torch.cuda._sleep(cycles)
             st, en = torch.cuda.Event(True), torch.cuda.Event(True)
             st.record()
-            dist.all_reduce(x)
+            if pattern.startswith(("pynccl", "mem90")):
+                pynccl.all_reduce(x, out_tensor=out)
+            else:
+                dist.all_reduce(x)
             en.record()
             if i >= WARMUP:
                 times.append((st, en))
@@ -76,8 +85,13 @@ def main():
                               "p10_ms": round(ms[len(ms) // 10], 3), "p90_ms": round(ms[9 * len(ms) // 10], 3)}),
                   flush=True)
 
-    for pattern in ["back_to_back", "gemm", "sleep", "back_to_back"]:
+    for pattern in ["back_to_back", "gemm", "sleep", "pynccl_gemm"]:
         run(pattern)
+    free, total = torch.cuda.mem_get_info()
+    ballast = torch.empty(int(free - 0.10 * total), dtype=torch.uint8, device="cuda")
+    run("mem90_gemm")
+    del ballast
+    run("back_to_back")
     dist.destroy_process_group()
 
 

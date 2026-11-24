@@ -1,0 +1,8 @@
+srun: forcing job termination
+srun: Job step aborted: Waiting up to 32 seconds for job step to finish.
+slurmstepd: error: *** STEP 5046410.9 ON kh019 CANCELLED AT 2026-11-24T08:23:22 ***
+srun: error: kh083: task 3: Killed
+srun: Terminating StepId=5046410.9
+srun: error: kh078: task 2: Killed
+srun: error: kh019: task 0: Killed
+srun: error: kh031: task 1: Killed

@@ -10,3 +10,5 @@ Runs kept out of results/sweeps/ so the analysis scripts cannot pick them up.
   (vLLM started and stopped its CUDA profiler on every worker), but nsys never saw a
   capture range and wrote no report. The same nsys flags work on a toy program in the
   same image, also from a spawned child, so the cause is vLLM's process tree.
+- 5046411-14: T7 serve runs lost to the home quota (5046411 failed writing its log, 5046412-14 cancelled); resubmitted.
+- 5046930: NCCL_ALGO=Tree applies to all-gather too, NCCL invalid usage; rerun with allreduce:tree.
