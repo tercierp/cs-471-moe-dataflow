@@ -108,7 +108,7 @@ def setup():
     for y in (1.33, 0.18):
         bot.plot([6.75, 7.0], [y, y], **ib)                          # 4x2: horizontal node pairs
     bot.plot([0.2, 0.55], [-0.42, -0.42], **ib)
-    bot.text(0.65, -0.42, "InfiniBand between nodes (2 × 200 Gb/s); NVLink inside a node",
+    bot.text(0.65, -0.42, "InfiniBand between nodes (2 × 200 Gb/s), NVLink inside a node",
              va="center", fontsize=7, color="#444444")
     save(fig, "p_setup")
 
@@ -138,7 +138,7 @@ def topology():
         c0 = parts[0][2](r)
         ax.plot([c0 + lo, c0 + hi], [y + 0.36, y + 0.36], color="black", lw=2.2, solid_capstyle="butt")
         ax.plot([c0 + lo, c0 + lo], [y + 0.3, y + 0.42], color="black", lw=1)
-        ax.text(c0 + hi + 10, y + 0.36, "model " + (f"{lo:.0f}" if lo == hi else f"{lo:.0f}–{hi:.0f}"),
+        ax.text(c0 + hi + 10, y + 0.36, "model " + (f"{lo:.0f}" if lo == hi else f"{lo:.0f}-{hi:.0f}"),
                 va="center", fontsize=7)
         out.append({"topology": topo, **{label: round(get(r), 1) for label, _, get in parts},
                     "model_lo_ms": lo, "model_hi_ms": hi})
