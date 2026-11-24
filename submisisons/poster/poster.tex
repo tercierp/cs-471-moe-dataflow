@@ -150,7 +150,7 @@
         \item Raise vLLM's CUDA-graph size past your prefill sizes: half the time for 8\% of the cache.
         \item vLLM: full graphs for mixed steps in the MLA attention backend, and TEP8's grouped expert
         kernels under TP8.
-        \item Calibrate multi-node all-reduce models inside the running server.
+        \item Calibrate multi-node all-reduce models inside the running server: isolated tests miss 25\% on 4 nodes.
     \end{itemize}
 }
 
