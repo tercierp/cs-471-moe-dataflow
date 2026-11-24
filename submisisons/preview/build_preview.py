@@ -1,4 +1,4 @@
-"""Render final_report.tex as a self-contained HTML preview (no LaTeX install needed).
+"""Render final_report_draft.tex as a self-contained HTML preview (no LaTeX install needed).
 
     python submisisons/preview/build_preview.py   ->  submisisons/preview/report.html
 
@@ -11,7 +11,7 @@ import re
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-SRC = HERE.parent / "final_report.tex"
+SRC = HERE.parent / "final_report_draft.tex"
 FIG = HERE.parent / "figures"
 OUT = HERE / "report.html"
 
@@ -279,7 +279,7 @@ def main():
 <div class="wrap">
 <nav aria-label="Contents"><p class="label">Contents</p><ol>{nav}</ol></nav>
 <main>
-<p class="status"><strong>Draft preview, 23 Nov 2026.</strong> Rendered from <code>submisisons/final_report.tex</code> without LaTeX, so page breaks, float placement and exact math typesetting will differ in the compiled PDF.</p>
+<p class="status"><strong>Draft preview, 23 Nov 2026.</strong> Rendered from <code>submisisons/final_report_draft.tex</code> without LaTeX, so page breaks, float placement and exact math typesetting will differ in the compiled PDF.</p>
 <header><p class="course">CS-471 · Final report</p><h1>{inline(title, {})}</h1>
 <p class="authors">{" · ".join(html.escape(a) for a in authors)}</p></header>
 <section class="abstract"><h2>Abstract</h2><p>{abstract}</p></section>

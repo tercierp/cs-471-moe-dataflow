@@ -1,4 +1,4 @@
-"""Approximate A0 layout preview of poster.tex, as one HTML page.
+"""Approximate A0 layout preview of poster_draft.tex, as one HTML page.
 
     python submisisons/poster/build_layout_preview.py  ->  submisisons/poster/layout_preview.html
 
@@ -72,7 +72,7 @@ def blocks(t):
 
 
 def main():
-    tex = (HERE / "poster.tex").read_text()
+    tex = (HERE / "poster_draft.tex").read_text()
     doc = tex.split(r"\begin{document}")[1]
     title = re.search(r"\\title\{(.*?)\}\n", tex).group(1)
     author = re.search(r"\\author\{(.*?)\}\n", tex).group(1).replace(r"\quad", " · ")
@@ -142,7 +142,7 @@ body {{ background: var(--page); color: var(--ink); font: 15px/1.5 var(--sans);
 </style>
 <div class="top">
   <h1>A0 poster layout, portrait 841 × 1189 mm</h1>
-  <p>Drawn from <code>submisisons/poster/poster.tex</code> at true proportions, with type scaled to 25 pt. Line breaks differ from LaTeX, so a column within a few percent of the red line may still fit or overflow when compiled.</p>
+  <p>Drawn from <code>submisisons/poster/poster_draft.tex</code> at true proportions, with type scaled to 25 pt. Line breaks differ from LaTeX, so a column within a few percent of the red line may still fit or overflow when compiled.</p>
   <div class="legend"><span><i></i>Bottom of the A0 sheet</span></div>
 </div>
 <div class="frame"><div class="sheet">
