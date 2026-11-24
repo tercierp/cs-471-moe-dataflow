@@ -1,0 +1,85 @@
+"""T7: does a 64 MiB all-reduce slow down when it alternates with computation, as in a prefill pass?
+
+    srun python3 benchmarks/ar_interleave.py      # one task per GPU, inside the serving image
+
+nccl-tests runs all-reduces back to back. In the server, each of a pass's 91 all-reduces of
+8192 x 4096 BF16 follows ~2.6 ms of kernels. Three patterns, 100 all-reduces each, timed with
+CUDA events around the all-reduce only:
+    back_to_back   all-reduce after all-reduce (nccl-tests' pattern)
+    gemm           a BF16 GEMM of ~2.6 ms before each all-reduce (the server's pattern)
+    sleep          a GPU spin of the same length before each (busy stream, idle SMs and HBM)
+Rank 0 prints one JSON line per pattern: median and p10/p90 all-reduce time in ms.
+"""
+
+import json
+import os
+import statistics
+
+import torch
+import torch.distributed as dist
+
+TOKENS, HIDDEN, ITERS, WARMUP = 8192, 4096, 100, 10
+
+
+def main():
+    rank, world = int(os.environ["SLURM_PROCID"]), int(os.environ["SLURM_NTASKS"])
+    local = int(os.environ["SLURM_LOCALID"]) % torch.cuda.device_count()
+    torch.cuda.set_device(local)
+    dist.init_process_group("nccl", rank=rank, world_size=world, device_id=torch.device("cuda", local))
+    x = torch.randn(TOKENS, HIDDEN, device="cuda", dtype=torch.bfloat16)
+    a = torch.randn(TOKENS, HIDDEN, device="cuda", dtype=torch.bfloat16)
+    w = torch.randn(HIDDEN, 6144, device="cuda", dtype=torch.bfloat16)
+
+    # GEMM length: about 2.6 ms, the compute between two all-reduces of an 8192-token pass.
+    for _ in range(5):
+        a @ w
+    s, e = torch.cuda.Event(True), torch.cuda.Event(True)
+    s.record()
+    for _ in range(20):
+        a @ w
+    e.record()
+    torch.cuda.synchronize()
+    gemm_ms = s.elapsed_time(e) / 20
+    reps = max(1, round(2.6 / gemm_ms))
+    # torch.cuda._sleep spins for a number of clock cycles: calibrate to the same length.
+    s.record()
+    torch.cuda._sleep(10_000_000)
+    e.record()
+    torch.cuda.synchronize()
+    cycles = int(10_000_000 * gemm_ms * reps / s.elapsed_time(e))
+
+    def run(pattern):
+        times = []
+        for i in range(WARMUP + ITERS):
+            if pattern == "gemm":
+                for _ in range(reps):
+                    a @ w
+            elif pattern == "sleep":
+                torch.cuda._sleep(cycles)
+            st, en = torch.cuda.Event(True), torch.cuda.Event(True)
+            st.record()
+            dist.all_reduce(x)
+            en.record()
+            if i >= WARMUP:
+                times.append((st, en))
+        torch.cuda.synchronize()
+        ms = sorted(st.elapsed_time(en) for st, en in times)
+        # The all-reduce on a rank also waits for slower ranks: the minimum over ranks of
+        # each iteration's time is its transfer, as in analysis/trace_breakdown.py.
+        t = torch.tensor(ms, device="cuda")
+        dist.all_reduce(t, op=dist.ReduceOp.MIN)
+        ms = sorted(t.tolist())
+        if rank == 0:
+            print(json.dumps({"pattern": pattern, "world": world, "nodes": int(os.environ["SLURM_NNODES"]),
+                              "gap_ms": round(gemm_ms * reps, 2) if pattern != "back_to_back" else 0,
+                              "median_ms": round(statistics.median(ms), 3),
+                              "p10_ms": round(ms[len(ms) // 10], 3), "p90_ms": round(ms[9 * len(ms) // 10], 3)}),
+                  flush=True)
+
+    for pattern in ["back_to_back", "gemm", "sleep", "back_to_back"]:
+        run(pattern)
+    dist.destroy_process_group()
+
+
+if __name__ == "__main__":
+    main()
