@@ -39,7 +39,23 @@ export PORT=8000
 
 # Router logging hooks Python modules, which only run per step when the server is eager.
 COMPILATION_CONFIG='{"pass_config":{"fuse_allreduce_rms":false}}'
+# Interventions on the findings (run directories get a suffix, so the T4 analysis skips them):
+#   CG_MAX=1024    capture CUDA graphs up to 1024 tokens (default stops at 2 x max-num-seqs = 256)
+#   CG_MODE=FULL   full graphs for mixed prefill+decode steps too (default FULL_AND_PIECEWISE)
+#   EPLB=1         expert-parallel load balancing (TEP8 only); EPLB_REDUNDANT=16 adds replicas
+if [[ -n ${CG_MAX:-} || -n ${CG_MODE:-} ]]; then
+    [[ -z ${ROUTER_LOG:-} ]] || { echo "CG_MAX/CG_MODE need CUDA graphs, ROUTER_LOG runs eager"; exit 1; }
+    COMPILATION_CONFIG="{\"pass_config\":{\"fuse_allreduce_rms\":false}${CG_MAX:+,\"max_cudagraph_capture_size\":$CG_MAX}${CG_MODE:+,\"cudagraph_mode\":\"$CG_MODE\"}}"
+fi
 [[ -n ${ROUTER_LOG:-} ]] && COMPILATION_CONFIG='{"mode":"NONE","cudagraph_mode":"NONE"}'
+VARIANT=${CG_MAX:+-cg$CG_MAX}${CG_MODE:+-cg${CG_MODE,,}}
+if [[ -n ${EPLB:-} ]]; then
+    [[ $LAYOUT == TEP8 ]] || { echo "EPLB needs TEP8"; exit 1; }
+    # Rebalance every 1000 steps from the last 1000: the first rebalance falls in the
+    # first T5 point's warm-up. Balancedness is logged every 100 steps.
+    PAR+=" --enable-eplb --eplb-config {\"window_size\":1000,\"step_interval\":1000,\"num_redundant_experts\":${EPLB_REDUNDANT:-0},\"log_balancedness\":true,\"log_balancedness_interval\":100}"
+    VARIANT+=-eplb${EPLB_REDUNDANT:+$EPLB_REDUNDANT}
+fi
 
 # Benchmark-oriented settings: no MTP, no prefix caching, text only,
 # limits raised to cover the sweep (32K input + 1K output, batch 128).
@@ -87,7 +103,7 @@ mkdir -p "$SLURM_SUBMIT_DIR/logs"
 
 # The -router suffix keeps eager timings out of analysis/predict_comm.py.
 # -nsys and -torchprof likewise: profiled timings are perturbed.
-export SWEEP_OUT=$SLURM_SUBMIT_DIR/results/sweeps/$SLURM_JOB_ID-$LAYOUT-${SLURM_NNODES}x$SLURM_GPUS_ON_NODE${ROUTER_LOG:+-router}${NSYS:+-nsys}${TORCH_PROFILE:+-torchprof}
+export SWEEP_OUT=$SLURM_SUBMIT_DIR/results/sweeps/$SLURM_JOB_ID-$LAYOUT-${SLURM_NNODES}x$SLURM_GPUS_ON_NODE$VARIANT${ROUTER_LOG:+-router}${NSYS:+-nsys}${TORCH_PROFILE:+-torchprof}
 # PyTorch profiler (CUPTI kernel activity, no GPU counters): each worker writes its
 # own trace of the measured run, cut at PROFILE_ITERS engine steps, CPU stacks off.
 # Started inside every worker, so unlike nsys it does not depend on following

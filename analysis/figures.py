@@ -23,6 +23,7 @@ import csv
 import glob
 import importlib.util
 import json
+import statistics
 from pathlib import Path
 
 import matplotlib
@@ -299,10 +300,17 @@ def t4_winner():
         save(fig, "t4_winner", rows)
 
 
+T3_JOB = "5035121"  # the T3 run; the later T3 runs belong to T6 (t6 below)
+# T6: the same T3 set with vLLM settings that target its costs, and a same-day default run.
+T6_RUNS = [("default", ["5044858-TP8-2x4"], "#555555"),
+           ("CUDA graphs to 1024 tokens", ["5044854-TP8-2x4-cg1024", "5044856-TP8-2x4-cg1024"], "#4C72B0"),
+           ("graphs to 1024, FULL requested:\nvLLM keeps decode-only graphs", ["5044859-TP8-2x4-cg1024-cgfull"], "#C44E52")]
+
+
 def t3_runs():
     """Runs whose summary.csv holds the T3 standalone prefills (input 16 at output 1)."""
     runs = []
-    for summary in sorted(SWEEPS.glob("*/summary.csv")):
+    for summary in sorted(SWEEPS.glob(f"{T3_JOB}-*/summary.csv")):
         with summary.open() as f:
             rows = [r for r in csv.DictReader(f) if r["status"] == "ok" and r["output_len"] == "1"]
         if any(r["input_len"] == "16" for r in rows):
@@ -356,9 +364,59 @@ def t3():
     save(fig, "t3", rows)
 
 
+def t6():
+    """T6: standalone prefill and co-located steps of T3 under each vLLM setting (mean of runs)."""
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(7.2, 2.6), gridspec_kw={"width_ratios": [1, 1.25]})
+    rows, probes = [], None
+    for k, (label, jobs, color) in enumerate(T6_RUNS):
+        pre, co = {}, {}
+        for job in jobs:
+            for r in csv.DictReader((SWEEPS / job / "summary.csv").open()):
+                if r["status"] == "ok" and r["output_len"] == "1" and r["batch"] == "1":
+                    pre.setdefault(int(r["input_len"]), []).append(float(r["max_prefill_step_ms"]))
+            for r in csv.DictReader((SWEEPS / job / "colocate.csv").open()):
+                if r["status"] == "ok":
+                    co.setdefault((int(r["base_batch"]), int(r["probe_len"])), []).append(
+                        (float(r["median_decode_ms"]), float(r["median_mixed_ms"])))
+        xs = sorted(pre)
+        ax1.plot(xs, [statistics.mean(pre[x]) for x in xs], marker="o", markersize=3.5, color=color,
+                 label=label.replace("\n", " "))
+        probes = sorted(co)
+        for i, key in enumerate(probes):
+            m = statistics.mean(v[1] for v in co[key])
+            ax2.bar(i + (k - 1) * 0.27, m, 0.27, color=color, label=label if i == 0 else None)
+            rows.append({"setting": label.replace("\n", " "), "jobs": " ".join(jobs), "part": "colocate",
+                         "base_batch": key[0], "tokens": key[1], "mixed_ms": round(m, 2),
+                         "decode_ms": round(statistics.mean(v[0] for v in co[key]), 2)})
+        rows += [{"setting": label.replace("\n", " "), "jobs": " ".join(jobs), "part": "standalone",
+                  "base_batch": 1, "tokens": x, "mixed_ms": round(statistics.mean(pre[x]), 2), "decode_ms": ""}
+                 for x in xs]
+    decode = {b: statistics.mean(float(r["decode_ms"]) for r in rows if r["part"] == "colocate"
+                                 and r["base_batch"] == b and r["setting"].startswith("default"))
+              for b in (1, 8)}
+    lines = [ax2.axhline(decode[b], color="black", linestyle=ls, linewidth=0.8, label=f"decode alone, batch {b}")
+             for b, ls in [(1, "--"), (8, ":")]]
+    ax2.set_ylim(0, 155)
+    ax2.legend(handles=lines, ncol=2, fontsize=6.5, frameon=False, loc="upper left")
+    ax1.axvline(256, color="gray", linestyle=":", linewidth=1)
+    ax1.set_xscale("log", base=2)
+    ax1.set_xticks([16, 64, 256, 1024], ["16", "64", "256", "1024"])
+    ax1.set_ylim(0, None)
+    ax1.set_xlabel("Prefill tokens (batch 1)")
+    ax1.set_ylabel("Prefill step (ms)")
+    ax2.set_xticks(range(len(probes)), [f"b{b}\n+{p}" for b, p in probes], fontsize=7)
+    ax2.set_xlabel("Decode batch + prompt tokens")
+    ax2.set_ylabel("Mixed engine step (ms)")
+    handles, labels = ax1.get_legend_handles_labels()
+    fig.legend(handles, labels, ncol=3, fontsize=7, frameon=False, loc="lower center", bbox_to_anchor=(0.5, 1.0))
+    fig.tight_layout()
+    save(fig, "t6", rows)
+
+
 if __name__ == "__main__":
     breakdown()
     roofline()
     t4()
     t4_winner()
     t3()
+    t6()
