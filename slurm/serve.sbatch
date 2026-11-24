@@ -114,6 +114,9 @@ export SWEEP_OUT=$SLURM_SUBMIT_DIR/results/sweeps/$SLURM_JOB_ID-$LAYOUT-${SLURM_
 # vLLM's process tree.
 if [[ -n ${TORCH_PROFILE:-} ]]; then
     [[ -n ${SWEEP:-} && -z ${NSYS:-} ]] || { echo "TORCH_PROFILE needs SWEEP and excludes NSYS"; exit 1; }
+    # Traces are ~300 MB per run: keep them on scratch (home quota), linked from the run.
+    mkdir -p "$PROJECT_SCRATCH/torch/$SLURM_JOB_ID" "$SWEEP_OUT"
+    [[ -e $SWEEP_OUT/torch ]] || ln -s "$PROJECT_SCRATCH/torch/$SLURM_JOB_ID" "$SWEEP_OUT/torch"
     SERVE_ARGS+=" --profiler-config {\"profiler\":\"torch\",\"torch_profiler_dir\":\"$SWEEP_OUT/torch\",\"torch_profiler_with_stack\":false,\"ignore_frontend\":true,\"max_iterations\":${PROFILE_ITERS:-30}}"
 fi
 if [[ -n ${ROUTER_LOG:-} ]]; then
