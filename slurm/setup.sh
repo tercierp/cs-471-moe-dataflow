@@ -8,7 +8,7 @@ set -euo pipefail
 source "$(dirname "$0")/env.sh"
 
 step=${1:-all}
-mkdir -p "$PROJECT_SCRATCH"/{images,hf,apptainer-cache,apptainer-tmp}
+mkdir -p "$PROJECT_SCRATCH"/{images,hf,apptainer-cache} "$APPTAINER_TMPDIR"
 
 # Pinned hf CLI in a venv on scratch; 1.8.0 is the newest for the login
 # node's system Python 3.9.

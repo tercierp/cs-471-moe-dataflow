@@ -15,7 +15,9 @@ export NCCL_TESTS=$PROJECT_SCRATCH/nccl-tests-$NCCL_TESTS_VERSION
 export IMAGE_NCCL=/usr/local/lib/python3.12/dist-packages/nvidia/nccl
 export HF_HOME=$PROJECT_SCRATCH/hf
 export APPTAINER_CACHEDIR=$PROJECT_SCRATCH/apptainer-cache
-export APPTAINER_TMPDIR=$PROJECT_SCRATCH/apptainer-tmp
+# Unpacking an image restores extended attributes, which GPFS /scratch refuses
+# (unpriv.lsetxattr: invalid argument): unpack on the node-local disk.
+export APPTAINER_TMPDIR=${APPTAINER_TMPDIR:-/tmp/$USER-apptainer}
 
 export SLURM_ACCOUNT=${SLURM_ACCOUNT:-cs471}
 export SLURM_QOS=${SLURM_QOS:-cs471}
