@@ -27,12 +27,11 @@ OUT = REPO / "submisisons/figures"
 SWEEPS = REPO / "results/sweeps"
 BLUE, ORANGE, RED, PINK, GREEN, GREY = "#4C72B0", "#DD8452", "#C44E52", "#F2A6A8", "#55A868", "#AAAAAA"
 
-# All-reduce model (analysis/predict_comm.py) for the 8192-token pass: exact on 2x4, a range
-# on 4x2 from the two clean NCCL baselines (report, Section "Topology").
-MODEL_MS = {"2x4": (199.8, 199.8), "4x2": (399.0, 431.0)}
-# T5: timing jobs (random then real text per point, same server) and the routing run.
-T5_JOBS = {"TP8": ["5036923-TP8-2x4", "5036925-TP8-2x4"], "TEP8": ["5036924-TEP8-2x4", "5036926-TEP8-2x4"]}
-T5_ROUTER = "5037215-TP8-2x4-router"
+# All-reduce model (analysis/predict_comm.py) for the 8192-token pass: exact on 2x4. On 4x2,
+# 90 x the 64 MiB all-reduce of the T7 nccl-tests run alone on its nodes (5046932: 4.47-4.54 ms
+# over two repeats); the earlier 4x2 baselines shared nodes or did not record it (report,
+# Section "Topology").
+MODEL_MS = {"2x4": (199.8, 199.8), "4x2": (402.2, 408.9)}
 T5_POINTS = [(1, 512), (8, 512), (32, 4096), (128, 512)]
 EXPERT_BYTES, GPUS, HBM_BPS, MOE_LAYERS = 25e6, 8, 2.28e12, 42
 
@@ -150,8 +149,27 @@ def topology():
     save(fig, "p_topology", out)
 
 
+def t5_jobs():
+    """T5 timing jobs per layout (random then real text per point, same server): 2x4 runs
+    without a suffix whose summary.csv has real-prompt rows."""
+    jobs = {"TP8": [], "TEP8": []}
+    for summary in sorted(SWEEPS.glob("*-*-2x4/summary.csv")):
+        layout = summary.parent.name.split("-")[1]
+        with summary.open() as f:
+            if layout in jobs and any(r.get("text") == "speed" for r in csv.DictReader(f)):
+                jobs[layout].append(summary.parent.name)
+    return jobs
+
+
+def t5_router():
+    """The newest routing run that logged real-prompt points."""
+    runs = [p.parent.name for p in sorted(SWEEPS.glob("*-router/router_summary.csv")) if "_speed" in p.read_text()]
+    return runs[-1]
+
+
 def t5():
-    router = {r["point"]: r for r in csv.DictReader((SWEEPS / T5_ROUTER / "router_summary.csv").open())
+    t5_jobs_ = t5_jobs()
+    router = {r["point"]: r for r in csv.DictReader((SWEEPS / t5_router() / "router_summary.csv").open())
               if int(r["pass_tokens"]) == int(r["point"].split("_")[0][1:])}  # full-batch decode passes
     per_expert_ms = EXPERT_BYTES / GPUS / HBM_BPS * MOE_LAYERS * 1e3
     rows = []
@@ -165,7 +183,7 @@ def t5():
         row = {"point": name, "extra_experts": round(extra, 1), "predicted_ms": round(pred, 2)}
         for dx, layout in [(-0.12, "TP8"), (0.12, "TEP8")]:
             deltas = []
-            for job in T5_JOBS[layout]:
+            for job in t5_jobs_[layout]:
                 s = {(r["batch"], r["input_len"], r["text"]): r for r in csv.DictReader((SWEEPS / job / "summary.csv").open())}
                 rnd, real = s[(str(b), str(i), "random")], s[(str(b), str(i), "speed")]
                 deltas.append(float(real["median_decode_step_ms"]) - float(rnd["median_decode_step_ms"]))

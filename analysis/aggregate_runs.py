@@ -7,7 +7,8 @@ Writes to the sweeps directory:
     comparisons.csv   TP8 vs TEP8 and 2x4 vs 4x2 at each point and metric
 
 Only real timings count: folders named <job>-<layout>-<NxG> (so not -router runs,
-which are eager) and points with status ok. Runs on a node in EXCLUDED_NODES are
+which are eager), points with status ok, and random-token rows (T5 jobs run every
+point with random tokens and then real prompts; their random rows count as runs). Runs on a node in EXCLUDED_NODES are
 left out, using the node list in the run's env.txt, and the script prints which.
 Runs without a node list are kept and printed too.
 
@@ -92,6 +93,9 @@ def collect(sweeps_dir):
         job, layout, topology = name.groups()
         with summary.open() as f:
             rows = list(csv.DictReader(f))
+        # T5 jobs also hold real-prompt rows (text=speed) for the same points: keep random
+        # tokens only, or a job's real-prompt row would overwrite its random one.
+        rows = [row for row in rows if row.get("text", "random") == "random"]
         ok = [row for row in rows if row["status"] == "ok"]
         skipped += len(rows) - len(ok)
         if not ok:

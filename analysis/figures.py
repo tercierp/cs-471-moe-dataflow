@@ -24,6 +24,7 @@ import glob
 import importlib.util
 import json
 import statistics
+from collections import defaultdict
 from pathlib import Path
 
 import matplotlib
@@ -302,11 +303,13 @@ def t4_winner():
         save(fig, "t4_winner", rows)
 
 
-T3_JOB = "5035121"  # the T3 run; the later T3 runs belong to T6 (t6 below)
-# T6: the same T3 set with vLLM settings that target its costs, and a same-day default run.
-T6_RUNS = [("default", ["5044858-TP8-2x4"], "#555555"),
-           ("CUDA graphs to 1024 tokens", ["5044854-TP8-2x4-cg1024", "5044856-TP8-2x4-cg1024"], "#4C72B0"),
-           ("graphs to 1024, FULL requested:\nvLLM keeps decode-only graphs", ["5044859-TP8-2x4-cg1024-cgfull"], "#C44E52")]
+# T3 and T6 runs are found by folder name: every <job>-TP8-2x4<suffix> folder with a
+# colocate.csv ran the T3 set, with vLLM's default settings (no suffix, the T3 runs) or a
+# T6 setting (serve.sbatch's CG_MAX and CG_MODE suffixes).
+T3_CONFIG = "TP8-2x4"
+T6_SETTINGS = [("default", "", "#555555"),
+               ("CUDA graphs to 1024 tokens", "-cg1024", "#4C72B0"),
+               ("graphs to 1024, FULL requested:\nvLLM keeps decode-only graphs", "-cg1024-cgfull", "#C44E52")]
 
 
 def prefill_ms(run, tokens):
@@ -321,52 +324,67 @@ def prefill_ms(run, tokens):
     return round(statistics.median(steps), 2) if steps else None
 
 
-def t3_runs():
-    """Runs whose summary.csv holds the T3 standalone prefills (input 16 at output 1)."""
-    runs = []
-    for summary in sorted(SWEEPS.glob(f"{T3_JOB}-*/summary.csv")):
-        with summary.open() as f:
-            rows = [r for r in csv.DictReader(f) if r["status"] == "ok" and r["output_len"] == "1"]
-        if any(r["input_len"] == "16" for r in rows):
-            runs.append((summary.parent, rows))
-    return runs
+def t3_runs(suffix=""):
+    """Run folders that ran the T3 set (standalone prefills and colocate.csv) with one setting."""
+    return sorted(p for p in SWEEPS.glob(f"*-{T3_CONFIG}{suffix}") if (p / "colocate.csv").exists())
+
+
+def t3_data(runs):
+    """One value per run and point: the median standalone prefill pass {tokens: [ms]}, and
+    the median decode-only and mixed step {(base batch, prompt tokens): [(decode, mixed)]}."""
+    pre, co = defaultdict(list), defaultdict(list)
+    for run in runs:
+        with (run / "summary.csv").open() as f:
+            for r in csv.DictReader(f):
+                if r["status"] == "ok" and r["batch"] == "1" and r["output_len"] == "1":
+                    ms = prefill_ms(run, int(r["input_len"]))
+                    if ms is not None:
+                        pre[int(r["input_len"])].append(ms)
+        with (run / "colocate.csv").open() as f:
+            for r in csv.DictReader(f):
+                if r["status"] == "ok":
+                    co[(int(r["base_batch"]), int(r["probe_len"]))].append(
+                        (float(r["median_decode_ms"]), float(r["median_mixed_ms"])))
+    return pre, co
+
+
+def spread(values):
+    """Median over runs, and the distances down to the smallest and up to the largest run."""
+    m = statistics.median(values)
+    return m, m - min(values), max(values) - m
 
 
 def t3():
+    """T3 under vLLM's default settings: median over runs, min-max error bars."""
     runs = t3_runs()
     if not runs:
         print("t3: no T3 run yet, skipped")
         return
+    pre, co = t3_data(runs)
+    jobs = " ".join(run.name.split("-")[0] for run in runs)
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(7.2, 2.6))
-    rows = []
-    for run, prefills in runs:
-        job, layout, topology = run.name.split("-")[:3]
-        pts = []
-        for r in prefills:
-            ms = prefill_ms(run, int(r["input_len"]))
-            if ms is not None:
-                pts.append((int(r["input_len"]), ms, float(r["median_ttft_ms"])))
-        pts.sort()
-        ax1.plot([p[0] for p in pts], [p[1] for p in pts], marker="o", markersize=3.5, color=COLORS[layout],
-                 label=f"{layout} {topology.replace('x', '×')}")
-        rows += [{"part": "standalone", "job": job, "layout": layout, "topology": topology, "tokens": t,
-                  "prefill_step_ms": ms, "median_ttft_ms": ttft} for t, ms, ttft in pts]
-        colocate = run / "colocate.csv"
-        if colocate.exists():
-            with colocate.open() as f:
-                co = [r for r in csv.DictReader(f) if r["status"] == "ok"]
-            labels, x = [], 0
-            for r in co:
-                d, m = float(r["median_decode_ms"]), float(r["median_mixed_ms"])
-                ax2.bar(x - 0.2, d, 0.4, color=COLORS["gemm"], label="decode only" if x == 0 else None)
-                ax2.bar(x + 0.2, m, 0.4, color=COLORS["moe"], label="decode + prefill" if x == 0 else None)
-                ax2.text(x + 0.2, m, f"+{m - d:.1f}", ha="center", va="bottom", fontsize=6)
-                labels.append(f"b{r['base_batch']}\n+{r['probe_len']}")
-                rows.append({"part": "colocate", "job": job, "layout": layout, "topology": topology,
-                             "base_batch": r["base_batch"], "tokens": r["probe_len"], "decode_ms": d,
-                             "mixed_ms": m, "added_ms": round(m - d, 2), "mixed_steps": r["mixed_steps"]})
-                x += 1
-            ax2.set_xticks(range(len(labels)), labels, fontsize=7)
+    xs = sorted(pre)
+    stats = [spread(pre[x]) for x in xs]
+    ax1.errorbar(xs, [s[0] for s in stats], yerr=[[s[1] for s in stats], [s[2] for s in stats]], marker="o",
+                 markersize=3.5, capsize=2, color=COLORS["TP8"],
+                 label=f"TP8 2×4, {len(runs)} run{'s' * (len(runs) > 1)}")
+    rows = [{"part": "standalone", "tokens": x, "runs": len(pre[x]), "prefill_step_ms": round(s[0], 2),
+             "prefill_min_ms": min(pre[x]), "prefill_max_ms": max(pre[x]), "jobs": jobs}
+            for x, s in zip(xs, stats)]
+    probes = sorted(co)
+    for x, key in enumerate(probes):
+        d = spread([v[0] for v in co[key]])
+        m = spread([v[1] for v in co[key]])
+        ax2.bar(x - 0.2, d[0], 0.4, yerr=[[d[1]], [d[2]]], capsize=2, color=COLORS["gemm"],
+                label="decode only" if x == 0 else None)
+        ax2.bar(x + 0.2, m[0], 0.4, yerr=[[m[1]], [m[2]]], capsize=2, color=COLORS["moe"],
+                label="decode + prefill" if x == 0 else None)
+        ax2.text(x + 0.2, m[0] + m[2], f"+{m[0] - d[0]:.1f}", ha="center", va="bottom", fontsize=6)
+        rows.append({"part": "colocate", "base_batch": key[0], "tokens": key[1], "runs": len(co[key]),
+                     "decode_ms": round(d[0], 2), "mixed_ms": round(m[0], 2), "added_ms": round(m[0] - d[0], 2),
+                     "mixed_min_ms": min(v[1] for v in co[key]), "mixed_max_ms": max(v[1] for v in co[key]),
+                     "jobs": jobs})
+    ax2.set_xticks(range(len(probes)), [f"b{b}\n+{p}" for b, p in probes], fontsize=7)
     ax1.axvline(256, color="gray", linestyle=":", linewidth=1)
     ax1.text(256, ax1.get_ylim()[1], " CUDA graphs end", fontsize=7, va="top", color="gray")
     ax1.set_xscale("log", base=2)
@@ -383,37 +401,35 @@ def t3():
 
 
 def t6():
-    """T6: standalone prefill and co-located steps of T3 under each vLLM setting (mean of runs)."""
+    """T6: standalone prefill and co-located steps of the T3 set under each vLLM setting:
+    median over runs, min-max error bars."""
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(7.2, 2.6), gridspec_kw={"width_ratios": [1, 1.25]})
-    rows, probes = [], None
-    for k, (label, jobs, color) in enumerate(T6_RUNS):
-        pre, co = {}, {}
-        for job in jobs:
-            for r in csv.DictReader((SWEEPS / job / "summary.csv").open()):
-                if r["status"] == "ok" and r["output_len"] == "1" and r["batch"] == "1":
-                    ms = prefill_ms(SWEEPS / job, int(r["input_len"]))
-                    if ms is not None:
-                        pre.setdefault(int(r["input_len"]), []).append(ms)
-            for r in csv.DictReader((SWEEPS / job / "colocate.csv").open()):
-                if r["status"] == "ok":
-                    co.setdefault((int(r["base_batch"]), int(r["probe_len"])), []).append(
-                        (float(r["median_decode_ms"]), float(r["median_mixed_ms"])))
+    rows, probes, decode = [], [], defaultdict(list)
+    for k, (label, suffix, color) in enumerate(T6_SETTINGS):
+        runs = t3_runs(suffix)
+        if not runs:
+            continue
+        pre, co = t3_data(runs)
+        name, jobs = label.replace("\n", " "), " ".join(run.name for run in runs)
         xs = sorted(pre)
-        ax1.plot(xs, [statistics.mean(pre[x]) for x in xs], marker="o", markersize=3.5, color=color,
-                 label=label.replace("\n", " "))
+        stats = [spread(pre[x]) for x in xs]
+        ax1.errorbar(xs, [s[0] for s in stats], yerr=[[s[1] for s in stats], [s[2] for s in stats]], marker="o",
+                     markersize=3.5, capsize=2, color=color, label=f"{name} ({len(runs)} run{'s' * (len(runs) > 1)})")
+        rows += [{"setting": name, "jobs": jobs, "part": "standalone", "base_batch": 1, "tokens": x,
+                  "runs": len(pre[x]), "step_ms": round(s[0], 2), "min_ms": min(pre[x]), "max_ms": max(pre[x]),
+                  "decode_ms": ""} for x, s in zip(xs, stats)]
         probes = sorted(co)
         for i, key in enumerate(probes):
-            m = statistics.mean(v[1] for v in co[key])
-            ax2.bar(i + (k - 1) * 0.27, m, 0.27, color=color, label=label if i == 0 else None)
-            rows.append({"setting": label.replace("\n", " "), "jobs": " ".join(jobs), "part": "colocate",
-                         "base_batch": key[0], "tokens": key[1], "mixed_ms": round(m, 2),
-                         "decode_ms": round(statistics.mean(v[0] for v in co[key]), 2)})
-        rows += [{"setting": label.replace("\n", " "), "jobs": " ".join(jobs), "part": "standalone",
-                  "base_batch": 1, "tokens": x, "mixed_ms": round(statistics.mean(pre[x]), 2), "decode_ms": ""}
-                 for x in xs]
-    decode = {b: statistics.mean(float(r["decode_ms"]) for r in rows if r["part"] == "colocate"
-                                 and r["base_batch"] == b and r["setting"].startswith("default"))
-              for b in (1, 8)}
+            m = spread([v[1] for v in co[key]])
+            ax2.bar(i + (k - 1) * 0.27, m[0], 0.27, yerr=[[m[1]], [m[2]]], capsize=1.5, color=color,
+                    label=label if i == 0 else None)
+            if not suffix:
+                decode[key[0]] += [v[0] for v in co[key]]
+            rows.append({"setting": name, "jobs": jobs, "part": "colocate", "base_batch": key[0], "tokens": key[1],
+                         "runs": len(co[key]), "step_ms": round(m[0], 2), "min_ms": min(v[1] for v in co[key]),
+                         "max_ms": max(v[1] for v in co[key]),
+                         "decode_ms": round(statistics.median(v[0] for v in co[key]), 2)})
+    decode = {b: statistics.median(v) for b, v in decode.items()}
     lines = [ax2.axhline(decode[b], color="black", linestyle=ls, linewidth=0.8, label=f"decode alone, batch {b}")
              for b, ls in [(1, "--"), (8, ":")]]
     ax2.set_ylim(0, 155)

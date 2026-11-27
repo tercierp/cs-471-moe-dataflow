@@ -138,8 +138,8 @@
     \includegraphics[width=\linewidth]{t6.pdf}
 
     \vspace{4mm}
-    By default vLLM stops replaying CUDA graphs at 256 tokens: past it, a pass jumps by 89\,ms of CPU
-    kernel launches. \textbf{Capturing graphs to 1024 tokens halves it} (137 $\to$ 76\,ms at 512) for 8\%
+    By default vLLM stops replaying CUDA graphs at 256 tokens: past it, a pass jumps by 78\,ms of CPU
+    kernel launches. \textbf{Capturing graphs to 1024 tokens nearly halves it} (129 $\to$ 74\,ms at 512) for 8\%
     of the KV cache. A 16-token prompt joining decode still adds 26-31\,ms: attention runs outside the
     graph, and this model's attention backend cannot graph mixed steps (red: no graphs at all).
 }
@@ -147,7 +147,7 @@
 \block{Takeaways}{
     \begin{itemize}
         \item Serve on as few nodes as possible, with TP8.
-        \item Raise vLLM's CUDA-graph size past your prefill sizes: half the time for 8\% of the cache.
+        \item Raise vLLM's CUDA-graph size past your prefill sizes: nearly half the time for 8\% of the cache.
         \item vLLM: full graphs for mixed steps in the MLA attention backend, and TEP8's grouped expert
         kernels under TP8.
         \item Calibrate multi-node all-reduce models inside the running server: isolated tests miss 25\% on 4 nodes.
@@ -161,7 +161,7 @@
     \includegraphics[width=\linewidth]{p_topology.pdf}
 
     \vspace{3mm}
-    Compute and waiting do not move. Our model is exact on two nodes but 18-30\% short on four: large
+    Compute and waiting do not move. Our model is exact on two nodes but 24-29\% short on four: large
     all-reduces run 25\% slower inside the server than alone. NCCL settings, CPU load,
     alternating with compute and memory pressure do not explain it (T7).
 }
