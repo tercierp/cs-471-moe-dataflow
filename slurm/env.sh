@@ -30,13 +30,24 @@ if [[ -n ${SLURM_JOB_ID:-} ]]; then
     export FLASHINFER_WORKSPACE_BASE=/tmp/$USER-flashinfer-$SLURM_JOB_ID
 fi
 
+# JIT_CACHE (set by serve.sbatch for COLD_CACHE and CACHE_FROM, PLAN item 2): every
+# compile and autotune cache in one directory on scratch instead of the defaults under
+# $HOME, so a job can start with none of them, or with exactly those of an earlier job.
+# FlashInfer's stays node-local (above) and is seeded from $JIT_CACHE/flashinfer.
+if [[ -n ${JIT_CACHE:-} ]]; then
+    export TRITON_CACHE_DIR=$JIT_CACHE/triton
+    export VLLM_CACHE_ROOT=$JIT_CACHE/vllm
+    export TORCHINDUCTOR_CACHE_DIR=$JIT_CACHE/inductor
+    export DG_JIT_CACHE_DIR=$JIT_CACHE/deep_gemm
+fi
+
 seed_flashinfer_cache() {
     [[ -n ${FLASHINFER_WORKSPACE_BASE:-} ]] || return 0
     mkdir -p "$(dirname "$FLASHINFER_WORKSPACE_BASE")"
     # mkdir is atomic: only the first caller on this node copies.
     if mkdir "$FLASHINFER_WORKSPACE_BASE" 2>/dev/null; then
         mkdir -p "$FLASHINFER_WORKSPACE_BASE/.cache"
-        cp -a "$HOME/.cache/flashinfer" "$FLASHINFER_WORKSPACE_BASE/.cache/" 2>/dev/null || true
+        cp -a "${JIT_CACHE:-$HOME/.cache}/flashinfer" "$FLASHINFER_WORKSPACE_BASE/.cache/" 2>/dev/null || true
         touch "$FLASHINFER_WORKSPACE_BASE/.seeded"
     fi
     for _ in $(seq 120); do [[ -e $FLASHINFER_WORKSPACE_BASE/.seeded ]] && return 0; sleep 1; done

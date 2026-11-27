@@ -23,6 +23,11 @@ Sets:
     t5       real prompts (SPEED-Bench, benchmarks/real_prompts.py) against random tokens at
              T4's extremes; each point runs with random then real text on the same server,
              so the pair shares nodes (<name>.json and <name>_speed.json)
+    stall    the two T4 points whose runs stalled for 10 s (b128_i512_o128, b32_i4096_o128),
+             twice in a row on the same server (<name>_pass1, <name>_pass2), keeping the
+             warm-up's steps too (<name>.warmup.steps.csv): a one-time compile should stall
+             the first pass only. Run with COLD_CACHE or CACHE_FROM (slurm/serve.sbatch) and
+             read with analysis/stalls.py.
     all      grid + prefill
 """
 
@@ -50,7 +55,7 @@ SUMMARY_FIELDS = [
     "mean_tpot_ms", "median_tpot_ms", "p99_tpot_ms", "mean_itl_ms",
     "output_throughput", "total_token_throughput",
     "decode_steps", "full_batch_share", "median_decode_step_ms", "max_prefill_step_ms",
-    "start_epoch", "end_epoch",
+    "start_epoch", "end_epoch", "tag",
 ]
 
 
@@ -69,7 +74,8 @@ def points(matrix, which):
             "trace": [(1, 512, 128), (8, 512, 128), (1, 512, 1), (1, 8192, 1)],
             "t4": [p for p in grid if p[2] == 128] + [(1, 8192, 1)],
             "t3": [(1, p, 1) for p in T3_STANDALONE],
-            "t5": T5_POINTS}
+            "t5": T5_POINTS,
+            "stall": [(128, 512, 128), (32, 4096, 128)]}
     # Cheapest first: a time-limited job finishes as many points as it can.
     return sorted(dict.fromkeys(sets[which]), key=lambda p: p[0] * (p[1] + p[2]))
 
@@ -189,14 +195,18 @@ def step_stats(steps, batch):
     }
 
 
-def run_point(args, out, writer, capacity, batch, input_len, output_len, text="random"):
-    name = f"b{batch}_i{input_len}_o{output_len}" + ("" if text == "random" else f"_{text}")
+def run_point(args, out, writer, capacity, batch, input_len, output_len, text="random", tag=""):
+    name = f"b{batch}_i{input_len}_o{output_len}" + ("" if text == "random" else f"_{text}") + tag
     row = {"layout": args.layout, "text": text, "batch": batch,
-           "input_len": input_len, "output_len": output_len}
+           "input_len": input_len, "output_len": output_len, "tag": tag}
     if capacity and batch * (input_len + output_len) > capacity:
         row["status"] = f"skipped: needs {batch * (input_len + output_len)} > {capacity} KV tokens"
     else:
+        warm_start = args.server_log.stat().st_size
         warmup = bench(args, batch, input_len, output_len, batch, text=text)
+        if args.set == "stall":  # a first-time compile can fall in the warm-up: keep its steps
+            time.sleep(2)
+            write_steps(out / f"{name}.warmup.steps.csv", read_steps(args.server_log, warm_start))
         start = args.server_log.stat().st_size
         result = out / f"{name}.json"
         waves = 4 if batch <= 8 else 3
@@ -223,7 +233,7 @@ def run_point(args, out, writer, capacity, batch, input_len, output_len, text="r
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("set", choices=["grid", "prefill", "smoke", "trace", "t4", "t3", "t5", "all"])
+    parser.add_argument("set", choices=["grid", "prefill", "smoke", "trace", "t4", "t3", "t5", "stall", "all"])
     parser.add_argument("--layout", required=True)
     parser.add_argument("--base-url", required=True)
     parser.add_argument("--server-log", type=Path, required=True)
@@ -244,10 +254,11 @@ def main():
         writer = csv.DictWriter(f, fieldnames=SUMMARY_FIELDS, extrasaction="ignore")
         if f.tell() == 0:
             writer.writeheader()
-        for batch, input_len, output_len in points(load_matrix(), args.set):
-            for text in (["random", "speed"] if args.set == "t5" else ["random"]):
-                run_point(args, args.out, writer, capacity, batch, input_len, output_len, text)
-                f.flush()
+        for tag in (["_pass1", "_pass2"] if args.set == "stall" else [""]):
+            for batch, input_len, output_len in points(load_matrix(), args.set):
+                for text in (["random", "speed"] if args.set == "t5" else ["random"]):
+                    run_point(args, args.out, writer, capacity, batch, input_len, output_len, text, tag)
+                    f.flush()
     if args.set == "t3":
         rows = [colocate(args, args.out, b, p) for b in T3_BASE_BATCHES for p in T3_PROBES]
         with (args.out / "colocate.csv").open("w", newline="") as f:

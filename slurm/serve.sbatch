@@ -61,6 +61,22 @@ if [[ -n ${EPLB:-} ]]; then
     PAR+=" --enable-eplb --eplb-config {\"window_size\":1000,\"step_interval\":1000,\"num_redundant_experts\":${EPLB_REDUNDANT:-0},\"log_balancedness\":true,\"log_balancedness_interval\":100}"
     VARIANT+=-eplb${EPLB_REDUNDANT:+$EPLB_REDUNDANT}
 fi
+# Stall test (PLAN item 2, SWEEP=stall): which kernel compiles the first time a shape occurs.
+#   COLD_CACHE=1      every compile and autotune cache starts empty, in
+#                     $PROJECT_SCRATCH/jit-cache/<this job> (suffix -cold)
+#   CACHE_FROM=<job>  starts from the caches that COLD_CACHE job left (suffix -warm)
+# Both log what compiles: Triton autotuning, torch.compile recompiles, DeepGEMM's JIT
+# (FlashInfer logs its JIT builds anyway). Check these variables exist in the image.
+if [[ -n ${COLD_CACHE:-} || -n ${CACHE_FROM:-} ]]; then
+    [[ -z ${COLD_CACHE:-} || -z ${CACHE_FROM:-} ]] || { echo "COLD_CACHE or CACHE_FROM, not both"; exit 1; }
+    export JIT_CACHE=$PROJECT_SCRATCH/jit-cache/${CACHE_FROM:-$SLURM_JOB_ID}
+    [[ -z ${CACHE_FROM:-} || -d $JIT_CACHE ]] || { echo "no cache from job $CACHE_FROM at $JIT_CACHE"; exit 1; }
+    mkdir -p "$JIT_CACHE"
+    export TRITON_PRINT_AUTOTUNING=1 TORCH_LOGS=recompiles DG_JIT_DEBUG=1
+    VARIANT+=${COLD_CACHE:+-cold}${CACHE_FROM:+-warm}
+    # A cold start compiles everything again: allow more than the watchdog's usual 45 min.
+    STARTUP_TIMEOUT=${STARTUP_TIMEOUT:-5400}
+fi
 
 # Benchmark-oriented settings: no MTP, no prefix caching, text only,
 # limits raised to cover the sweep (32K input + 1K output, batch 128).
@@ -212,4 +228,8 @@ if [[ -n ${NSYS:-} ]]; then
     ls -la "$SWEEP_OUT/nsys"
 fi
 kill $SERVER 2>/dev/null || true
+# COLD_CACHE: keep this node's FlashInfer builds (node-local) for a later CACHE_FROM job.
+if [[ -n ${COLD_CACHE:-} ]]; then
+    cp -a "$FLASHINFER_WORKSPACE_BASE/.cache/flashinfer" "$JIT_CACHE/" 2>/dev/null || true
+fi
 [[ -n ${GPM:-} ]] && kill $GPM
