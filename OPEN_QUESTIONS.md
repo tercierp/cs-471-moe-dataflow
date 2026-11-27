@@ -13,9 +13,12 @@ we test each one.
   (4.47-4.54 ms per 64 MiB all-reduce).
 - Per all-reduce: 5.6 ms in the server, 4.4-4.5 ms in every isolated test.
 - On 2x4 the model matches the traces (199.8 against 200.2 ms).
-- Ruled out by T7: NCCL algorithm, protocol and channels (the same in both), busy
-  CPUs, a GEMM before each all-reduce, an idle wait, vLLM's NCCL wrapper, 90% of GPU
-  memory allocated, other jobs on the nodes.
+- Ruled out by T7: NCCL algorithm, protocol and channels (the same in both), a GEMM
+  before each all-reduce, an idle wait, vLLM's NCCL wrapper, 90% of GPU memory
+  allocated, other jobs on the nodes.
+- Not ruled out: busy CPUs. 32 busy loops per node slowed `nccl-tests` to 5.6-5.9 ms in
+  2 of 3 runs, which matches the server. Which cores the loops ran on was not recorded
+  (PLAN 4).
 - Untested: the process layout. All isolated tests start one SLURM task per GPU; the
   server starts one task per node and vLLM spawns the workers.
 
