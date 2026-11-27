@@ -309,6 +309,18 @@ T6_RUNS = [("default", ["5044858-TP8-2x4"], "#555555"),
            ("graphs to 1024, FULL requested:\nvLLM keeps decode-only graphs", ["5044859-TP8-2x4-cg1024-cgfull"], "#C44E52")]
 
 
+def prefill_ms(run, tokens):
+    """Median standalone prefill pass of exactly `tokens` tokens in a run's step log, or None.
+    summary.csv only keeps the slowest pass of a point (max_prefill_step_ms)."""
+    path = run / f"b1_i{tokens}_o1.steps.csv"
+    if not path.exists():
+        return None
+    with path.open() as f:
+        steps = [float(s["ms"]) for s in csv.DictReader(f)
+                 if s["gen_reqs"] == "0" and int(s["ctx_tokens"]) == tokens]
+    return round(statistics.median(steps), 2) if steps else None
+
+
 def t3_runs():
     """Runs whose summary.csv holds the T3 standalone prefills (input 16 at output 1)."""
     runs = []
@@ -329,8 +341,12 @@ def t3():
     rows = []
     for run, prefills in runs:
         job, layout, topology = run.name.split("-")[:3]
-        pts = sorted((int(r["input_len"]), float(r["max_prefill_step_ms"]), float(r["median_ttft_ms"]))
-                     for r in prefills if r["max_prefill_step_ms"])
+        pts = []
+        for r in prefills:
+            ms = prefill_ms(run, int(r["input_len"]))
+            if ms is not None:
+                pts.append((int(r["input_len"]), ms, float(r["median_ttft_ms"])))
+        pts.sort()
         ax1.plot([p[0] for p in pts], [p[1] for p in pts], marker="o", markersize=3.5, color=COLORS[layout],
                  label=f"{layout} {topology.replace('x', '×')}")
         rows += [{"part": "standalone", "job": job, "layout": layout, "topology": topology, "tokens": t,
@@ -375,7 +391,9 @@ def t6():
         for job in jobs:
             for r in csv.DictReader((SWEEPS / job / "summary.csv").open()):
                 if r["status"] == "ok" and r["output_len"] == "1" and r["batch"] == "1":
-                    pre.setdefault(int(r["input_len"]), []).append(float(r["max_prefill_step_ms"]))
+                    ms = prefill_ms(SWEEPS / job, int(r["input_len"]))
+                    if ms is not None:
+                        pre.setdefault(int(r["input_len"]), []).append(ms)
             for r in csv.DictReader((SWEEPS / job / "colocate.csv").open()):
                 if r["status"] == "ok":
                     co.setdefault((int(r["base_batch"]), int(r["probe_len"])), []).append(

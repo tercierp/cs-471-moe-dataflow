@@ -26,7 +26,9 @@ PROFILERS=$NVHPC_ROOT/Linux_x86_64/24.7/profilers
 BUILD=$NCCL_TESTS/build
 # Only for the nccl-tests binaries: inside the image it would shadow torch's CUDA libraries.
 TESTS_LIBS=$NCCL_TESTS/image-nccl/lib:$NVHPC_ROOT/Linux_x86_64/24.7/cuda/12.5/lib64:${LD_LIBRARY_PATH:-}
-export NCCL_DEBUG=INFO NCCL_DEBUG_SUBSYS=INIT,NET NCCL_DEBUG_FILE=$OUT/nccl-%h-%p.log
+# GRAPH: the rings and trees NCCL builds and the NICs they use. TUNING: the algorithm
+# and protocol it picks for each message size. Both, to compare 2x4 with 4x2.
+export NCCL_DEBUG=INFO NCCL_DEBUG_SUBSYS=INIT,NET,GRAPH,TUNING NCCL_DEBUG_FILE=$OUT/nccl-%h-%p.log
 # nvhpc puts HPC-X's NCCL net plugin on the path; vLLM in the image uses NCCL's own IB transport.
 export NCCL_NET_PLUGIN=none
 
