@@ -59,8 +59,8 @@
 
     \vspace{10mm}
     \keynum{+315\,ms}{4 nodes instead of 2, per 8192-token\\prefill: all of it all-reduce transfer}\hfill
-    \keynum{3-4$\times$}{longer decode step when a 16-token\\prompt joins: it leaves the CUDA graph}\hfill
-    \keynum{+10\%}{decode step with real prompts:\\exactly the extra experts they read}\hfill
+    \keynum{3-4$\times$}{longer decode step when a 16-token\\prompt joins: it leaves the decode graph}\hfill
+    \keynum{+10\%}{decode step with real prompts: about\\the cost of the extra experts they read}\hfill
     \keynum{40\%}{throughput lost on 4 half nodes,\\while TP8 vs TEP8 moves it under 9\%}
 }
 
@@ -145,8 +145,8 @@
     \vspace{4mm}
     By default vLLM stops replaying CUDA graphs at 256 tokens: past it, a pass jumps by 67\,ms of CPU
     kernel launches. \textbf{Capturing graphs to 1024 tokens nearly halves it} (129 $\to$ 74\,ms at 512) for 8\%
-    of the KV cache. A 16-token prompt joining decode still adds 26-31\,ms: attention runs outside the
-    graph, and this model's attention backend cannot graph mixed steps (red: no graphs at all).
+    of the KV cache. A 16-token prompt joining decode still adds 26-31\,ms, which we attribute to attention
+    running outside the graph: this model's attention backend cannot graph mixed steps (red: no graphs at all).
 }
 
 \block{Takeaways}{
@@ -168,16 +168,17 @@
     \vspace{3mm}
     Compute and waiting do not move. Our model is exact on two nodes but 21-31\% short on four: large
     all-reduces run 25\% slower inside the server than alone. NCCL settings, alternating
-    with compute and memory pressure do not explain it. Only busy loops on every CPU core
-    slow an isolated all-reduce as much (T7).
+    with compute and memory pressure do not explain it. Only 32 busy loops per node slowed an
+    isolated all-reduce as much, in 4 of 5 runs (T7).
 }
 
-\block{Real prompts cost exactly their extra expert reads}{
+\block{Real prompts cost about their extra expert reads}{
     \includegraphics[width=\linewidth]{p_t5.pdf}
 
     \vspace{3mm}
-    Real text spreads tokens over more experts (258 vs 209 of 288 for a 512-token prompt). Each extra one
-    costs 1.4\,$\mu$s per GPU and layer, in both layouts.
+    Real text spreads tokens over more experts (258 vs 209 of 288 for a 512-token prompt). Reading each
+    extra one at full bandwidth costs 1.4\,$\mu$s per GPU and layer; both layouts measure within 25\% of
+    that.
 }
 
 \block{TP8 matches or beats TEP8}{
@@ -185,8 +186,8 @@
 
     \vspace{3mm}
     TP8 leads by 6-8\% at small batches and ties elsewhere. TEP8 waits for the GPU with the most active
-    experts, 2.6$\times$ the mean at batch 1: exactly what random routing gives, so \textbf{vLLM's expert
-    load balancer cannot help} (up to +2\%).
+    experts, 2.6$\times$ the mean at batch 1: what random routing gives at each step, so \textbf{a balancer
+    using past load cannot help} (vLLM's EPLB: up to +2\%).
 
     \vspace{3mm}
     \verdict{H2 does not hold: topology matters far more than layout.}

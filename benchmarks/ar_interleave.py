@@ -72,14 +72,16 @@ def main():
             if i >= WARMUP:
                 times.append((st, en))
         torch.cuda.synchronize()
-        ms = sorted(st.elapsed_time(en) for st, en in times)
         # The all-reduce on a rank also waits for slower ranks: the minimum over ranks of
-        # each iteration's time is its transfer, as in analysis/trace_breakdown.py.
-        t = torch.tensor(ms, device="cuda")
+        # each iteration's time is its transfer, as in analysis/trace_breakdown.py. Each rank
+        # keeps its times in iteration order, so the minimum is taken per iteration (sorting
+        # first would give the minimum of each rank's k-th fastest, an overestimate).
+        t = torch.tensor([st.elapsed_time(en) for st, en in times], device="cuda")
         dist.all_reduce(t, op=dist.ReduceOp.MIN)
         ms = sorted(t.tolist())
         if rank == 0:
             print(json.dumps({"pattern": pattern, "world": world, "nodes": int(os.environ["SLURM_NNODES"]),
+                              "min_over_ranks": "per_iteration",
                               "gap_ms": round(gemm_ms * reps, 2) if pattern != "back_to_back" else 0,
                               "median_ms": round(statistics.median(ms), 3),
                               "p10_ms": round(ms[len(ms) // 10], 3), "p90_ms": round(ms[9 * len(ms) // 10], 3)}),

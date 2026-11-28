@@ -22,6 +22,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib.patches import FancyBboxPatch, Rectangle  # noqa: E402
 
+from aggregate_runs import full_batch_decode_ms  # noqa: E402
 from run_filter import first_runs, measured  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
@@ -199,7 +200,11 @@ def t5():
                     continue
                 if stalled(job, rnd) or stalled(job, real):
                     continue
-                deltas.append(float(real["median_decode_step_ms"]) - float(rnd["median_decode_step_ms"]))
+                # Full-batch decode steps, as the Measurement protocol states.
+                d_real = full_batch_decode_ms(SWEEPS / job, b, i, 128, "speed")
+                d_rnd = full_batch_decode_ms(SWEEPS / job, b, i, 128)
+                if d_real is not None and d_rnd is not None:
+                    deltas.append(d_real - d_rnd)
             ax.scatter([x + dx] * len(deltas), deltas, s=22, zorder=3, color=BLUE if layout == "TP8" else ORANGE,
                        edgecolor="black", linewidth=0.4, label=f"measured, {layout}" if x == 0 else None)
             row[f"{layout}_measured_ms"] = " ".join(f"{d:.2f}" for d in deltas)

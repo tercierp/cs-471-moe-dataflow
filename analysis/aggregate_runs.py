@@ -75,22 +75,41 @@ def run_metrics(sweep, row):
         metrics["tpot_ms"] = float(row["median_tpot_ms"])
         metrics["output_tokens_per_s"] = float(row["output_throughput"])
 
-    with (sweep / f"b{batch}_i{input_len}_o{output_len}.steps.csv").open() as f:
-        steps = list(csv.DictReader(f))
-    decode = [float(s["ms"]) for s in steps if s["ctx_reqs"] == "0" and int(s["gen_reqs"]) == batch]
+    decode = full_batch_decode_ms(sweep, batch, input_len, output_len)
+    if decode is not None:
+        metrics["decode_step_ms"] = decode
     # Only a single request gives a prefill pass of a known size.
-    prefill = [float(s["ms"]) for s in steps if s["gen_reqs"] == "0" and int(s["ctx_tokens"]) == input_len]
-    if decode:
-        metrics["decode_step_ms"] = statistics.median(decode)
+    with steps_file(sweep, batch, input_len, output_len).open() as f:
+        prefill = [float(s["ms"]) for s in csv.DictReader(f)
+                   if s["gen_reqs"] == "0" and int(s["ctx_tokens"]) == input_len]
     if batch == 1 and prefill:
         metrics["prefill_step_ms"] = statistics.median(prefill)
     return metrics
 
 
+def steps_file(run, batch, input_len, output_len, text="random"):
+    return run / f"b{batch}_i{input_len}_o{output_len}{'' if text == 'random' else '_' + text}.steps.csv"
+
+
+def full_batch_decode_ms(run, batch, input_len, output_len, text="random"):
+    """Median of a point's decode-only steps that carry the full batch (Measurement protocol),
+    or None. The summary's median_decode_step_ms also counts the smaller decode steps while
+    the batch fills and drains. Used by repeat_stats.py (EPLB) and poster_figures.py (T5)."""
+    path = steps_file(run, batch, input_len, output_len, text)
+    if not path.exists():
+        return None
+    with path.open() as f:
+        decode = [float(s["ms"]) for s in csv.DictReader(f) if s["ctx_reqs"] == "0" and int(s["gen_reqs"]) == batch]
+    return statistics.median(decode) if decode else None
+
+
 def collect(sweeps_dir):
-    """{(layout, topology, batch, input, output, metric): {job: value}}, skipped points, excluded and
-    unknown-node jobs, stalled points, and the number of runs left out for not being warm-up T4 runs."""
-    values, skipped, excluded, unknown, stalled, other = defaultdict(dict), 0, {}, [], [], 0
+    """{(layout, topology, batch, input, output, metric): {job: value}}, failed and KV-skipped points,
+    excluded and unknown-node jobs, stalled points, the number of runs left out for not being
+    final-campaign T4 runs, and the planned points {(layout, topology): {(batch, input, output)}}:
+    every point a run attempted (ok or failed), so a point that failed in every run still shows."""
+    values, failed, kv_skipped, excluded, unknown, stalled, other = defaultdict(dict), 0, 0, {}, [], [], 0
+    planned = defaultdict(set)
     for sweep in sorted(p for p in sweeps_dir.iterdir() if p.is_dir()):
         name = RUN_DIR.match(sweep.name)
         summary = sweep / "summary.csv"
@@ -106,12 +125,15 @@ def collect(sweeps_dir):
         # tokens only, or a job's real-prompt row would overwrite its random one.
         rows = [row for row in rows if row.get("text", "random") == "random"]
         ok = [row for row in rows if row["status"] == "ok"]
-        skipped += len(rows) - len(ok)
-        if not ok:
-            continue
+        kv_skipped += sum(row["status"].startswith("skipped") for row in rows)
+        failed += sum(row["status"] != "ok" and not row["status"].startswith("skipped") for row in rows)
         nodes = run_nodes(sweep)
         if nodes & EXCLUDED_NODES:
             excluded[job] = sorted(nodes & EXCLUDED_NODES)
+            continue
+        planned[(layout, topology)].update((int(r["batch"]), int(r["input_len"]), int(r["output_len"]))
+                                           for r in rows if not r["status"].startswith("skipped"))
+        if not ok:
             continue
         if not nodes:
             unknown.append(job)
@@ -125,7 +147,7 @@ def collect(sweeps_dir):
                 continue
             for metric, value in run_metrics(sweep, row).items():
                 values[(*point, metric)][job] = value
-    return values, skipped, excluded, unknown, stalled, other
+    return values, failed, kv_skipped, excluded, unknown, stalled, other, planned
 
 
 def summarise(values):
@@ -178,7 +200,7 @@ def write(rows, path):
 
 def main():
     sweeps_dir = Path(sys.argv[1]) if len(sys.argv) > 1 else REPO / "results/sweeps"
-    values, skipped, excluded, unknown, stalled, other = collect(sweeps_dir)
+    values, failed, kv_skipped, excluded, unknown, stalled, other, planned = collect(sweeps_dir)
     values = {key: dict(sorted(runs.items(), key=lambda kv: int(kv[0]))[:RUNS_PER_POINT])
               for key, runs in values.items()}
     rows = summarise(values)
@@ -187,10 +209,13 @@ def main():
     write(comparisons, sweeps_dir / "comparisons.csv")
     write(stalled, sweeps_dir / "stalls.csv")
     print(f"left out {other} runs that are not final-campaign T4 runs with full warm-up")
-    print(f"skipped {skipped} failed points")
-    short = [f"{r['layout']} {r['topology']} b{r['batch']}_i{r['input_len']}_o{r['output_len']} ({r['runs']})"
-             for r in rows if r["metric"] == "ttft_ms" and r["runs"] != RUNS_PER_POINT]
-    print(f"points without {RUNS_PER_POINT} runs: {', '.join(short) or 'none'}")
+    print(f"{failed} failed points (not every request completed, or the client failed); "
+          f"{kv_skipped} points skipped for not fitting the KV cache")
+    points = set().union(*planned.values()) if planned else set()
+    short = [f"{layout} {topology} b{b}_i{i}_o{o} ({len(values.get((layout, topology, b, i, o, 'ttft_ms'), {}))})"
+             for layout, topology in sorted(planned) for b, i, o in sorted(points)
+             if len(values.get((layout, topology, b, i, o, "ttft_ms"), {})) < RUNS_PER_POINT]
+    print(f"points with fewer than {RUNS_PER_POINT} runs: {', '.join(short) or 'none'}")
     print(f"left out {len(excluded)} runs on excluded nodes: "
           + (", ".join(f"{job} ({' '.join(hosts)})" for job, hosts in excluded.items()) or "none"))
     print(f"kept {len(unknown)} runs with no node list: {' '.join(unknown) or 'none'}")

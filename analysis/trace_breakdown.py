@@ -19,8 +19,10 @@ Across ranks, per step: nccl_transfer sums, over the step's all-reduces, the sho
 duration any rank saw for each (the transfer itself); nccl - nccl_transfer on a rank
 is time spent waiting for the others. compute_max and c_moe_max: the busiest rank.
 
-Writes <run>/trace_steps.csv (one row per step and rank) and <run>/trace_summary.csv
-(per sweep point: medians over steps of the per-step means and minima across ranks).
+Writes <run>/trace_steps.csv (one row per step and rank), <run>/trace_summary.csv
+(per sweep point: medians over steps of the per-step means and minima across ranks), and
+<run>/trace_nccl.csv (one row per all-reduce: its duration on each rank and the minimum,
+the transfer; analysis/repeat_stats.py takes T7's per-all-reduce numbers from it).
 """
 
 import csv
@@ -161,10 +163,17 @@ def main():
     by_step = defaultdict(list)
     for r in all_rows:
         by_step[(r["point"], r["step"])].append(r)
-    for rows in by_step.values():
+    collectives = []
+    for (point, step), rows in by_step.items():
+        rows.sort(key=lambda r: r["rank"])
         durs = [r.pop("_nccl_durs") for r in rows]
         if len({len(d) for d in durs}) == 1:
             transfer = sum(min(col) for col in zip(*durs))
+            for i, col in enumerate(zip(*durs)):
+                collectives.append({"point": point, "step": step, "ctx_tokens": rows[0]["ctx_tokens"],
+                                    "gen_reqs": rows[0]["gen_reqs"], "index": i, "transfer_ms": round(min(col), 4),
+                                    "max_ms": round(max(col), 4),
+                                    **{f"rank{r['rank']}_ms": round(d, 4) for r, d in zip(rows, col)}})
         else:  # mismatched collectives: fall back to the least total
             transfer = min(r["nccl"] for r in rows)
         compute_max = max(r["compute"] for r in rows)
@@ -183,6 +192,11 @@ def main():
         w = csv.DictWriter(f, fieldnames=fields, restval=0)
         w.writeheader()
         w.writerows(all_rows)
+    if collectives:
+        with (run / "trace_nccl.csv").open("w", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=list(dict.fromkeys(k for c in collectives for k in c)), restval="")
+            w.writeheader()
+            w.writerows(collectives)
 
     # Summary: steps of the point's own shape (full decode batch, or a whole prompt),
     # mean over ranks per step, then median over steps.

@@ -7,8 +7,8 @@ background.
 
 | # | Item | Status | Jobs left |
 |---|---|---|---|
-| 1 | Every vLLM experiment again, with full DeepGEMM warm-up | Code written; first submission cancelled | 53 |
-| 2 | Decode traces at batch 32 and 128 | Code: two lines | 4 |
+| 1 | Every vLLM experiment again, with full DeepGEMM warm-up | Code written; next: cancel and submit | 62 |
+| 2 | Decode traces at batch 32 and 128 | Code: small | 4 |
 | 3 | 4x2 all-reduce in the server's process layout | CPU-load code written; layout code not | 7 |
 | 4 | TTFT order with real prompts at 32K | Code: small | 2 |
 | 5 | 1024 output tokens (optional) | Code: one line | 2-6 |
@@ -36,124 +36,123 @@ used() { grep -m1 -ho 'nodes=kh[^ ]*' results/sweeps/*-"$1"/env.txt | sed 's/^no
 
 ## 1. Every vLLM experiment again, with full DeepGEMM warm-up
 
-**Settles:** one configuration for every vLLM number in the report, and the same number
-of runs in every cell: 5 per T4 point and layout, 3 per setting elsewhere. Today some
-runs stalled and some did not; we dropped the stalled points and added warm-up reruns on
-top, so T4 cells hold 5-15 runs of mixed settings and job types. With full warm-up no
-step can stall, so no run is selected out.
+**Why:** every vLLM number in the report from one configuration, with the same number of
+runs per setting (5 per T4 point and layout, 3 elsewhere). Without full warm-up, the first
+step of a new size could stall 10 s while DeepGEMM compiled a kernel, in some runs and not
+others (report, Measurement protocol and Limitations). The code is written; only runs of
+this campaign count (`FIRST_JOB` in `analysis/run_filter.py`).
 
-**Why warm-up:** DeepGEMM, which runs the FP8 matrix multiplications, compiles each kernel
-the first time it is needed, with a tile configuration chosen from the step's token
-count. At startup vLLM's default warm-up (`relax`) runs only a heuristic subset (967
-warm-up calls in our logs), so a step whose token count needs a configuration not built
-yet compiles it on the spot: the 10 s stalls (report, Limitations).
-`VLLM_DEEP_GEMM_WARMUP=full` runs every token count up to the 8192-token step limit for
-every matrix shape (32,768 calls, seconds in total). The same kernels run; they are only
-compiled before serving. The 5 TP8 grid reruns with it (5109695-5109699): no stall,
-startup as before, and decode steps and throughput with no systematic shift from the
-older stall-free runs (values on both sides of their ranges, about as often as chance).
-They stay the warm-up's evidence (report, Limitations), not measurements: the final
-campaign is submitted at once and interleaved.
+**Next:**
 
-**Code (written):**
-- `slurm/serve.sbatch`: `export VLLM_DEEP_GEMM_WARMUP=${VLLM_DEEP_GEMM_WARMUP:-full}`, and
-  write `sweep=$SWEEP deep_gemm_warmup=$VLLM_DEEP_GEMM_WARMUP` to `env.txt`. Every later
-  job (items 2-5) then warms up too.
-- The watchdog's resubmitted job keeps `--exclude`, the job name and, for `moe-4x2`,
-  `--dependency=singleton`, so it cannot land on kh026 or overlap another 4x2 job.
-- `benchmarks/sweep.py`: a point is `ok` only if every request completed. `vllm bench`
-  exits 0 and writes its result when the server crashed mid-point (completed 0, every
-  metric 0); 9 such points sat in the repo as `ok`. The summary has a `completed` column.
-- `analysis/run_filter.py` decides which runs count, for every analysis: the final
-  campaign (`FIRST_JOB` on), full warm-up, the right sweep set, no node in
-  `EXCLUDED_NODES` (kh026), and the first runs by job ID if a setting has more than
-  planned: 5 per T4 point (`aggregate_runs.py`), 3 per setting for T5, EPLB, T7
-  (`repeat_stats.py`), T3/T6 (`figures.py`) and the poster's T5.
-- The 5 s check is an error in `aggregate_runs.py`: a stall in a warm-up run means the
-  warm-up missed a kernel, which the report must then say.
-- `repeat_stats.py` counts only `-t7` jobs as T7 server runs, so a later trace of the same
-  configuration does not become a fourth default run.
-- Until the reruns land, the analysis finds no runs: do not regenerate `aggregate.csv` or
-  the figures before then.
+1. Cancel the queued serve jobs, then commit, push and pull this code on Kuma.
 
-**The first submission (Nov 28, 48 jobs) is cancelled.** It ran the old watchdog and the
-old point status, and was not interleaved. Its finished runs stay in `results/` but do not
-count: they come before `FIRST_JOB`. Cancel what is left, then commit, push and pull
-this code:
+   ```bash
+   scancel -u $USER --name=moe-serve,moe-4x2
+   squeue -u $USER                                  # nothing of ours left
+   ```
 
-```bash
-scancel -u $USER --name=moe-serve,moe-4x2       # pending and running serve jobs only
-squeue -u $USER                                  # nothing of ours left
-```
+2. Submit one job alone. Once it serves (about 20 min), check the warm-up:
 
-**Submit (53 jobs).** One job alone first, and check it once it serves (about 20 min):
-its `env.txt` ends with `sweep=t4 deep_gemm_warmup=full`, and its log shows the full
-warm-up. Its job ID is `FIRST_JOB` in `analysis/run_filter.py`.
+   ```bash
+   SWEEP=t4 sbatch $E slurm/serve.sbatch TP8
+   grep deep_gemm_warmup results/sweeps/<job>-TP8-2x4/env.txt     # sweep=t4 deep_gemm_warmup=full
+   tr '\r' '\n' < logs/moe-serve-<job>.out | grep -m1 'DeepGEMM warmup.*32768/32768'
+   ```
 
-```bash
-SWEEP=t4 sbatch $E slurm/serve.sbatch TP8
-grep deep_gemm_warmup results/sweeps/<job>-TP8-2x4/env.txt
-tr '\r' '\n' < logs/moe-serve-<job>.out | grep -m1 'DeepGEMM warmup.*32768/32768'
-```
+3. Set `FIRST_JOB = <job>` in `analysis/run_filter.py`.
 
-Then the rest. Settings that are compared are interleaved, so each pair shares the same
-days and node pool: TP8 with TEP8, T5 with EPLB, T3 with T6, the four T7 settings.
+4. Submit the rest (61 jobs). Compared settings are interleaved: TP8 with TEP8, T5 with
+   EPLB, T3 with T6, the four T7 settings. The 28 4x2 jobs run one at a time, about 17 h.
 
-```bash
-# T4: 5 runs per layout and topology, with the first job above (19)
-for i in 1 2 3 4 5; do
-  for L in TP8 TEP8; do
-    [[ $i == 1 && $L == TP8 ]] || SWEEP=t4 sbatch $E slurm/serve.sbatch $L
-    SWEEP=t4 sbatch $E $Q4 slurm/serve.sbatch $L
-  done
-done
-# T5 and T6's EPLB settings (12)
-for i in 1 2 3; do
-  for L in TP8 TEP8; do SWEEP=t5 sbatch $E slurm/serve.sbatch $L; done
-  EPLB=1 SWEEP=t5 sbatch $E slurm/serve.sbatch TEP8
-  EPLB=1 EPLB_REDUNDANT=16 SWEEP=t5 sbatch $E slurm/serve.sbatch TEP8
-done
-# T3 and T6's CUDA-graph settings (9)
-for i in 1 2 3; do
-  SWEEP=t3 sbatch $E slurm/serve.sbatch TP8
-  CG_MAX=1024 SWEEP=t3 sbatch $E slurm/serve.sbatch TP8
-  CG_MAX=1024 CG_MODE=FULL SWEEP=t3 sbatch $E slurm/serve.sbatch TP8
-done
-# T7 server traces on 4x2, one at a time (12)
-for i in 1 2 3; do
-  T7=1 TORCH_PROFILE=1 SWEEP=trace sbatch $E $Q4 slurm/serve.sbatch TP8
-  T7=1 TORCH_PROFILE=1 SWEEP=trace NCCL_ALGO=Ring sbatch $E $Q4 slurm/serve.sbatch TP8
-  T7=1 TORCH_PROFILE=1 SWEEP=trace NCCL_ALGO=allreduce:tree sbatch $E $Q4 slurm/serve.sbatch TP8
-  T7=1 TORCH_PROFILE=1 SWEEP=trace NCCL_MIN_NCHANNELS=8 sbatch $E $Q4 slurm/serve.sbatch TP8
-done
-```
+   ```bash
+   # T4: 5 runs per layout and topology, with the job of step 2 (19)
+   for i in 1 2 3 4 5; do
+     for L in TP8 TEP8; do
+       [[ $i == 1 && $L == TP8 ]] || SWEEP=t4 sbatch $E slurm/serve.sbatch $L
+       SWEEP=t4 sbatch $E $Q4 slurm/serve.sbatch $L
+     done
+   done
+   # T5 and T6's EPLB settings (12)
+   for i in 1 2 3; do
+     for L in TP8 TEP8; do SWEEP=t5 sbatch $E slurm/serve.sbatch $L; done
+     EPLB=1 SWEEP=t5 sbatch $E slurm/serve.sbatch TEP8
+     EPLB=1 EPLB_REDUNDANT=16 SWEEP=t5 sbatch $E slurm/serve.sbatch TEP8
+   done
+   # T3 and T6's CUDA-graph settings (9)
+   for i in 1 2 3; do
+     SWEEP=t3 sbatch $E slurm/serve.sbatch TP8
+     CG_MAX=1024 SWEEP=t3 sbatch $E slurm/serve.sbatch TP8
+     CG_MAX=1024 CG_MODE=FULL SWEEP=t3 sbatch $E slurm/serve.sbatch TP8
+   done
+   # T7 server traces on 4x2 (12)
+   for i in 1 2 3; do
+     T7=1 TORCH_PROFILE=1 SWEEP=trace sbatch $E $Q4 slurm/serve.sbatch TP8
+     T7=1 TORCH_PROFILE=1 SWEEP=trace NCCL_ALGO=Ring sbatch $E $Q4 slurm/serve.sbatch TP8
+     T7=1 TORCH_PROFILE=1 SWEEP=trace NCCL_ALGO=allreduce:tree sbatch $E $Q4 slurm/serve.sbatch TP8
+     T7=1 TORCH_PROFILE=1 SWEEP=trace NCCL_MIN_NCHANNELS=8 sbatch $E $Q4 slurm/serve.sbatch TP8
+   done
+   # T7 PyTorch probe, 3 per topology (6)
+   for i in 1 2 3; do
+     sbatch $E --nodes=4 --ntasks-per-node=2 --gres=gpu:2 --job-name=moe-4x2 --dependency=singleton slurm/ar_interleave.sbatch
+     sbatch $E slurm/ar_interleave.sbatch
+   done
+   # 4x2 nccl-tests baseline from 8 B, alone on its nodes (3): the 4x2 runs behind Table 1
+   # and the small-message model shared nodes or did not record it
+   for i in 1 2 3; do
+     sbatch $E --nodes=4 --ntasks-per-node=2 --gres=gpu:2 --job-name=moe-4x2 --dependency=singleton slurm/comm_baseline.sbatch
+   done
+   ```
 
-- The 22 4x2 jobs run one at a time, about 15 h.
-- If a run fails a point, submit one more of that setting; if a setting then has more
-  runs than planned, the first ones by job ID count. Decided now, before the data.
-- Not here: the T2 traces, which item 2 retraces anyway; the routing log (eager, its
-  timings are not used); the `nccl-tests`, PyTorch, GEMM and HBM probes (no vLLM).
+   If a run fails a point, submit one more of that setting: the first runs by job ID count.
 
-**Analyse:**
+5. While the jobs run, on the login node, two checks of the roofline and the breakdown:
 
-```bash
-# on Kuma, after the jobs
-for d in results/sweeps/<new T7 jobs>-*-torchprof; do python3 analysis/trace_breakdown.py "$d"; done
-git add results && git commit -m "data: warm-up reruns" && git push
-# locally
-git pull && python3 analysis/aggregate_runs.py && python3 analysis/repeat_stats.py
-python3 analysis/poster_figures.py
-cd analysis && python3 -c "import figures; figures.t4(); figures.t4_winner(); figures.t3(); figures.t6()"; cd ..
-```
+   ```bash
+   source slurm/env.sh
+   # a. Which weights vLLM replicates instead of splitting over the 8 GPUs (router gate,
+   #    indexer, fused q_a/kv_a projection?). analysis/roofline.py splits them all, while
+   #    analysis/predict_comm.py says the indexer is replicated.
+   vllm_exec bash -c 'd=$(python3 -c "import vllm, os; print(os.path.dirname(vllm.__file__))")/model_executor/models
+     grep -ln "GLM-5.3\|Glm5\|glm5" $d/*.py
+     grep -n "ReplicatedLinear\|disable_tp" $d/glm5*.py $d/deepseek_v2.py $d/kimi_linear.py'
+   # b. Which kernels fall into each family of analysis/trace_breakdown.py (does the
+   #    indexer's top-k count as routed experts?), from our own 8192-token TP8 trace.
+   python3 - results/sweeps/5090924-TP8-4x2-t7-torchprof <<'PY'
+   import collections, glob, gzip, json, sys
+   sys.path.insert(0, "analysis")
+   from trace_breakdown import family
+   total = collections.Counter()
+   for f in glob.glob(sys.argv[1] + "/torch/*rank0.*.pt.trace.json.gz"):
+       for e in json.load(gzip.open(f))["traceEvents"]:
+           if e.get("cat") == "kernel":
+               total[family(e["name"]), e["name"][:90]] += e["dur"] / 1e3
+   for (fam, name), ms in sorted(total.items(), key=lambda kv: (kv[0][0], -kv[1])):
+       print(f"{fam:16} {ms:10.1f} ms  {name}")
+   PY
+   ```
 
-**Then:** the numbers of the report and poster from warm-up runs only. The method
-(Platform, Measurement protocol), the Limitations and the poster's Experiments block
-already describe the warm-up and why; the red pending note in the Measurement protocol
-marks the numbers still to replace.
-- T3 to T7: numbers, tables (T5's caption still describes stalled pairs) and figures;
-  abstract and conclusion. The T4 sentence on what stalls would do keeps its numbers from
-  the runs without warm-up, against the new ones.
-- Remove the pending note.
+   Send both outputs. Replicated weights are then counted whole on every GPU in
+   `analysis/roofline.py`, and misplaced kernels move family in `analysis/trace_breakdown.py`.
+
+6. Analyse, once all jobs are done (not before: the analysis would find partial data).
+
+   ```bash
+   # on Kuma
+   for d in results/sweeps/<new T7 jobs>-*-torchprof; do python3 analysis/trace_breakdown.py "$d"; done
+   git add results && git commit -m "data: warm-up reruns" && git push
+   # locally
+   git pull && python3 analysis/aggregate_runs.py && python3 analysis/repeat_stats.py
+   python3 analysis/poster_figures.py
+   cd analysis && python3 -c "import figures; figures.t4(); figures.t4_winner(); figures.t3(); figures.t6()"; cd ..
+   # on Kuma (the checkpoint is there), after the fixes of step 5: the roofline
+   cd analysis && python3 -c "import figures; figures.roofline()"; cd ..
+   ```
+
+   For the new 4x2 baselines: `analysis/predict_comm.py` and Table 1 use only them (not
+   4861763 or 4847658), then `python3 analysis/parse_nccl.py && python3 analysis/predict_comm.py`.
+
+7. Replace the report's and poster's numbers (T3 to T7, Table 1, the roofline, abstract,
+   conclusion, T5's caption) and remove the red pending note in the Measurement protocol.
 
 ## 2. Decode traces at batch 32 and 128
 
@@ -164,6 +163,9 @@ step times, and TEP8's waiting at large batches. Removes a limitation.
 - Add `(32, 512, 128)` and `(128, 512, 128)` to the `trace` set in
   `benchmarks/sweep.py`.
 - Add the two points to `POINTS` in `analysis/figures.py`.
+- `figures.trace_runs()`: pick traces with `run_filter` per configuration and point,
+  instead of the newest folder; `breakdown()` and `roofline()` take their points from
+  `POINTS`.
 - Check that the 30 profiled steps fall on full-batch decode steps at batch 128.
 
 **Submit:**

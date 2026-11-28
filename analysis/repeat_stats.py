@@ -31,6 +31,7 @@ import statistics
 from collections import defaultdict
 from pathlib import Path
 
+from aggregate_runs import STALL_MS, full_batch_decode_ms
 from run_filter import first_runs, measured
 
 REPO = Path(__file__).resolve().parents[1]
@@ -88,10 +89,11 @@ def eplb():
         for name in ["TP8, no EPLB (T5)", "TEP8, no EPLB (T5)", "TEP8, EPLB", "TEP8, EPLB + 16 replicas"]:
             values = {}
             for run in groups[name]:
-                for r in summary_rows(run):
-                    if (r.get("text", "random") == "random" and r["batch"] == str(batch)
-                            and r["input_len"] == str(inp) and r["median_decode_step_ms"]):
-                        values[run.name.split("-")[0]] = float(r["median_decode_step_ms"])
+                if any(r.get("text", "random") == "random" and r["batch"] == str(batch)
+                       and r["input_len"] == str(inp) for r in summary_rows(run)):
+                    ms = full_batch_decode_ms(run, batch, inp, 128)
+                    if ms is not None:
+                        values[run.name.split("-")[0]] = ms
             show(name, values)
 
 
@@ -116,6 +118,33 @@ def t7_server():
     for setting in ["default", "Ring", "Tree", "8 channels"]:
         show(f"{setting}, per pass", settings[setting], digits=1)
         show(f"{setting}, mean per all-reduce", {j: v / PASS_ALLREDUCES for j, v in settings[setting].items()})
+    # Per all-reduce, from each kernel's transfer (trace_nccl.csv, analysis/trace_breakdown.py):
+    # median, 10th and 90th percentile over all all-reduces of the run's 8192-token passes,
+    # and the median of each pass's first all-reduce.
+    print(" per all-reduce, from each kernel's transfer time (trace_nccl.csv)")
+    for setting in ["default", "Ring", "Tree", "8 channels"]:
+        stats, missing = defaultdict(dict), []
+        for run in first_runs(runs.get(setting, [])):
+            path = run / "trace_nccl.csv"
+            if not path.exists():
+                missing.append(run.name.split("-")[0])
+                continue
+            with path.open() as f:
+                rows = [r for r in csv.DictReader(f) if r["point"] == "b1_i8192_o1"
+                        and r["ctx_tokens"] == "8192" and r["gen_reqs"] == "0"]
+            if not rows:
+                continue
+            ms = sorted(float(r["transfer_ms"]) for r in rows)
+            job = run.name.split("-")[0]
+            stats["median"][job] = statistics.median(ms)
+            stats["10th percentile"][job] = ms[len(ms) // 10]
+            stats["90th percentile"][job] = ms[9 * len(ms) // 10]
+            stats["first of each pass"][job] = statistics.median(
+                float(r["transfer_ms"]) for r in rows if r["index"] == "0")
+        for label in ["median", "10th percentile", "90th percentile", "first of each pass"]:
+            show(f"{setting}, {label}", stats[label])
+        if missing:
+            print(f"  {setting}: no trace_nccl.csv for {' '.join(missing)}: rerun analysis/trace_breakdown.py on Kuma")
 
 
 def nccl_time_ms(path):
@@ -141,7 +170,7 @@ def t7_probes():
                 conditions[path.stem.removeprefix("all_reduce-")][job] = ms
     for condition, values in sorted(conditions.items()):
         show(f"nccl-tests, {condition}", values)
-    patterns = defaultdict(dict)
+    patterns, old_probe = defaultdict(dict), set()
     for path in sorted(NCCL.glob("*-interleave.jsonl")):
         job, topology = path.name.split("-")[:2]
         env = path.with_name(path.name.removesuffix(".jsonl") + ".env.txt")
@@ -152,11 +181,18 @@ def t7_probes():
         for line in path.read_text().splitlines():
             if line.startswith("{"):
                 r = json.loads(line)
+                # Before the fix, ranks sorted their times before the minimum over ranks, which
+                # overestimates: only output with the per-iteration minimum counts.
+                if r.get("min_over_ranks") != "per_iteration":
+                    old_probe.add(job)
+                    continue
                 per_job[r["pattern"]].append(r["median_ms"])
         for pattern, values in per_job.items():
             patterns[(topology, pattern)][job] = statistics.median(values)
     for (topology, pattern), values in sorted(patterns.items()):
         show(f"PyTorch probe {topology}, {pattern}", values)
+    if old_probe:
+        print(f"  left out, PyTorch probe before the per-iteration minimum: {' '.join(sorted(old_probe))}")
     if skipped:
         print(f"  left out, other jobs on their nodes: {' '.join(skipped)}")
 
@@ -185,7 +221,29 @@ def ceilings():
           f"  range {min(values):.3f}-{max(values):.3f}")
 
 
+def stall_check():
+    """Engine steps over STALL_MS in the warm-up runs outside T4 (aggregate_runs.py checks T4):
+    with full warm-up there should be none. Profiled runs are left out: the profiler writes its
+    trace inside long steps."""
+    print(f"Engine stalls (steps over {STALL_MS / 1000:.0f} s) in warm-up runs of T3, T5 and EPLB")
+    found = 0
+    for run in sorted(SWEEPS.iterdir()):
+        if not run.is_dir() or "torchprof" in run.name or not any(measured(run, s) for s in ("t3", "t5")):
+            continue
+        for path in sorted(run.glob("*.steps.csv")):
+            with path.open() as f:
+                for step in csv.DictReader(f):
+                    if float(step["ms"]) > STALL_MS:
+                        found += 1
+                        print(f"  ERROR {run.name} {path.name.removesuffix('.steps.csv')}: step {step['i']} "
+                              f"took {float(step['ms']):.0f} ms ({int(step['ctx_tokens']) + int(step['gen_tokens'])} tokens)")
+    if not found:
+        print("  none")
+
+
 def main():
+    stall_check()
+    print()
     eplb()
     print()
     t7_server()
