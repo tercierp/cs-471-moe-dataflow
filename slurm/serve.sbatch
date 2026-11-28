@@ -196,7 +196,8 @@ SERVER=$!
 # Watchdog: about 1 in 4 startups hangs at the first CUDA graph capture until the
 # time limit (GPUs busy, no error). Healthy startups took 7-19 min, so past
 # STARTUP_TIMEOUT the job resubmits itself, same arguments and size, at most
-# MAX_RETRIES times, and exits.
+# MAX_RETRIES times, and exits. The new job keeps the excluded nodes and the job name,
+# and a named queue (moe-4x2) stays one job at a time.
 STARTUP_TIMEOUT=${STARTUP_TIMEOUT:-2700}
 RETRY=${RETRY:-0}
 until curl -sf "http://$MASTER_ADDR:$PORT/health" >/dev/null; do
@@ -206,9 +207,13 @@ until curl -sf "http://$MASTER_ADDR:$PORT/health" >/dev/null; do
         kill $SERVER 2>/dev/null || true
         [[ -n ${GPM:-} ]] && kill $GPM 2>/dev/null
         if (( RETRY < ${MAX_RETRIES:-2} )); then
+            again=(--job-name="$SLURM_JOB_NAME")
+            exc=$(scontrol show job "$SLURM_JOB_ID" | grep -o 'ExcNodeList=[^ ]*' | cut -d= -f2 || true)
+            if [[ -n $exc && $exc != "(null)" ]]; then again+=(--exclude="$exc"); fi
+            if [[ $SLURM_JOB_NAME != moe-serve ]]; then again+=(--dependency=singleton); fi
             RETRY=$((RETRY + 1)) sbatch --export=ALL --nodes="$SLURM_NNODES" \
                 --gres=gpu:"$SLURM_GPUS_ON_NODE" --time="$(squeue -h -j "$SLURM_JOB_ID" -o %l)" \
-                "$SLURM_SUBMIT_DIR/slurm/serve.sbatch" "$LAYOUT"
+                "${again[@]}" "$SLURM_SUBMIT_DIR/slurm/serve.sbatch" "$LAYOUT"
         fi
         exit 1
     fi

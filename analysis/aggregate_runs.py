@@ -12,8 +12,9 @@ Only T4 runs with full DeepGEMM warm-up count (analysis/run_filter.py): folders 
 <job>-<layout>-<NxG> (so not -router runs, which are eager, nor interventions) whose
 env.txt records sweep=t4 and deep_gemm_warmup=full, and their points with status ok. T5
 and preliminary jobs measure some of the same points but are not T4 runs. Every point
-should then have RUNS_PER_POINT runs per configuration; the script prints any that does
-not. Runs on a node in EXCLUDED_NODES are left out, using the node list in the run's
+should then have RUNS_PER_POINT runs per configuration: the script prints any with fewer,
+and if a top-up run gives a point more, the first RUNS_PER_POINT by job ID count (a rule
+set before the runs, PLAN item 1). Runs on a node in EXCLUDED_NODES are left out, using the node list in the run's
 env.txt, and the script prints which. Runs without a node list are kept and printed too.
 
 An engine step over STALL_MS is an error. Without full warm-up, the first step of a new
@@ -195,6 +196,8 @@ def write(rows, path):
 def main():
     sweeps_dir = Path(sys.argv[1]) if len(sys.argv) > 1 else REPO / "results/sweeps"
     values, skipped, excluded, unknown, stalled, other = collect(sweeps_dir)
+    values = {key: dict(sorted(runs.items(), key=lambda kv: int(kv[0]))[:RUNS_PER_POINT])
+              for key, runs in values.items()}
     rows = summarise(values)
     write(rows, sweeps_dir / "aggregate.csv")
     comparisons = compare(rows)

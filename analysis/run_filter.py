@@ -16,6 +16,7 @@ show it (32,768 warm-up calls; the default makes 967).
 import re
 from pathlib import Path
 
+# The TP8 grid runs of Nov 28, 14:30-15:45: same image and code, warm-up set by hand.
 WARMUP_BEFORE_RECORD = {"5109695": "t4", "5109696": "t4", "5109697": "t4", "5109698": "t4", "5109699": "t4"}
 RECORD = re.compile(r"^sweep=(\S*) deep_gemm_warmup=(\S*)", re.M)
 

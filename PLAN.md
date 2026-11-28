@@ -7,7 +7,7 @@ background.
 
 | # | Item | Status | Jobs left |
 |---|---|---|---|
-| 1 | Every vLLM experiment again, with full DeepGEMM warm-up | Code written; report and poster describe it | 48 |
+| 1 | Every vLLM experiment again, with full DeepGEMM warm-up | 48 jobs submitted Nov 28 | 0 |
 | 2 | Decode traces at batch 32 and 128 | Code: two lines | 4 |
 | 3 | 4x2 all-reduce in the server's process layout | CPU-load code written; layout code not | 7 |
 | 4 | TTFT order with real prompts at 32K | Code: small | 2 |
@@ -29,8 +29,8 @@ used() { grep -m1 -ho 'nodes=kh[^ ]*' results/sweeps/*-"$1"/env.txt | sed 's/^no
 ```
 
 - A job takes 30-45 min with startup, within the default 1 h limit.
-- When the watchdog resubmits a hung job, the new job loses `--exclude`, the job name
-  and the dependency. Check its `env.txt`; `aggregate_runs.py` drops runs on kh026.
+- When the watchdog resubmits a hung job, the new job keeps `--exclude` and the job
+  name, and a `moe-4x2` job stays one at a time.
 - Running analysis locally needs `matplotlib` for `analysis/figures.py`. Trace and
   routing analysis runs on Kuma, where the traces live on scratch.
 
@@ -51,6 +51,7 @@ yet compiles it on the spot: the 10 s stalls (report, Limitations).
 every matrix shape (32,768 calls, seconds in total). The same kernels run; they are only
 compiled before serving. The 5 TP8 grid reruns with it (5109695-5109699): no stall,
 startup as before, decode steps and throughput within the older stall-free runs' ranges.
+They ran the same day, with the same image and code, so they count as T4 runs.
 
 **Code (written):**
 - `slurm/serve.sbatch`: `export VLLM_DEEP_GEMM_WARMUP=${VLLM_DEEP_GEMM_WARMUP:-full}`, and
@@ -58,17 +59,21 @@ startup as before, decode steps and throughput within the older stall-free runs'
   job (items 2-5) then warms up too.
 - The analysis uses only warm-up runs (`analysis/run_filter.py`): `env.txt` records
   `deep_gemm_warmup=full`, or the job is one of 5109695-5109699 (warm-up checked in their
-  logs, before the record existed). In `aggregate_runs.py` (T4: only `sweep=t4` runs, so T5 and preliminary jobs no
-  longer count as grid runs), `repeat_stats.py` (EPLB, T7 server), `figures.py` (T3, T4,
+  logs, before the record existed). In `aggregate_runs.py` (T4: only `sweep=t4` runs, so
+  T5 and preliminary jobs no longer count as grid runs; if a top-up gives a point more
+  than 5 runs, the first 5 by job ID count), `repeat_stats.py` (EPLB, T7 server), `figures.py` (T3, T4,
   T6) and `poster_figures.py` (T5).
 - The 5 s check is now an error: a stall in a warm-up run means the warm-up missed a
   kernel, which the report must then say. `aggregate_runs.py` lists it and exits with 1.
 - `repeat_stats.py` counts only `-t7` jobs as T7 server runs, so a later trace of the same
   configuration does not become a fourth default run.
+- The watchdog's resubmitted job keeps `--exclude`, the job name and, for `moe-4x2`,
+  `--dependency=singleton`, so it cannot land on kh026 or overlap another 4x2 job. Only
+  for jobs submitted after this fix (Slurm keeps each job's script as submitted).
 - Until the reruns land, the analysis finds only the 5 TP8 grid runs: do not regenerate
   `aggregate.csv` or the figures before then.
 
-**Submit (48 jobs):**
+**Submitted (Nov 28, after the code above was pushed; 48 jobs):**
 
 ```bash
 # T4: 5 warm-up runs per layout and topology; TP8 has 3 on 2x4 and 2 on 4x2 (15)
@@ -98,7 +103,16 @@ for i in 1 2 3; do
 done
 ```
 
-- The 20 4x2 jobs run one at a time, about 15 h.
+- The 20 4x2 jobs run one at a time, about 15 h. TP8's 4x2 grid runs come a few hours
+  before TEP8's; on 2x4, four jobs run at a time, so the layouts run within hours of each
+  other.
+- These jobs were queued before the watchdog fix: a hung one resubmits without
+  `--exclude`, under the name `moe-serve` and without the singleton dependency. Watch for
+  4x2 resubmissions and check each is not on kh026 and shared its nodes with no other
+  job (the node-sharing lines of its `env.txt`):
+  `squeue -u $USER -o '%i %j %D %N %T' | awk '$2=="moe-serve" && $3==4'`
+- If a run fails a point, submit one more of that setting; if a cell then has more runs
+  than planned, the first ones by job ID count. Decided now, before the data.
 - Not here: the T2 traces, which item 2 retraces anyway; the routing log (eager, its
   timings are not used); the `nccl-tests`, PyTorch, GEMM and HBM probes (no vLLM).
 
