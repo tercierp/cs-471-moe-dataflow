@@ -8,8 +8,8 @@ for items 2-5. Each item ends with what to update in the draft.
 
 | # | Item | New code | Jobs |
 |---|---|---|---|
-| 1 | Repeat runs: at least 3 runs everywhere, 5 for the T4 grid | Analysis only: a one-line fix, figure lists | 36 |
-| 2 | Stalls: which kernel compiles the first time a shape occurs | Yes, written | 2 |
+| 1 | Repeat runs: at least 3 runs everywhere, 5 for the T4 grid | Done; reruns for stalls and T5 prompts | 36 + 7 |
+| 2 | Stalls: which kernel compiles the first time a shape occurs | Done; kernel name from the log | 2 |
 | 3 | Decode traces at batch 32 and 128 | Two lines | 4 |
 | 4 | 4x2 all-reduce in the server's process layout | Yes | 3 |
 | 5 | TTFT order with real prompts at 32K | Yes, small | 2 |
@@ -141,6 +141,38 @@ python3 analysis/repeat_stats.py     # EPLB, T7 and ceilings: medians and ranges
 Update the numbers and run counts in the draft. Call a T4 winner only where all ranges
 separate.
 
+**Results (Nov 28).** All 36 jobs ran (the first attempt failed at `serve.sbatch`'s
+unguarded `NCCL_ALGO`, fixed). Two problems:
+- *Stalls.* 8 points in 6 TP8 jobs contain an engine stall (about 10.3 s), including 4 of
+  the 8 TP8 2x4 runs at b128_i512. `aggregate_runs.py` now leaves a point out when one of
+  its steps exceeds 5 s (no step falls between 2 and 9 s) and lists it in
+  `results/sweeps/stalls.csv`. Three TP8 cells keep 4 stall-free runs: b128_i512 on both
+  topologies and b32_i4096 on 4x2.
+- *Real prompts.* Every real-prompt point failed in the 2 new T5 jobs and the 4 EPLB jobs:
+  the prompt files and pandas were only on Paul's scratch. Their random-token rows are
+  valid and count (T4 runs, EPLB baseline). Real-text results stay at 2 runs per layout.
+- Both new GEMM ceiling runs landed on kh054, so the ceiling covers two GPUs, not three.
+
+**Still to run:**
+
+```bash
+# T4: stall-free TP8 runs; half of the TP8 2x4 runs stalled at b128_i512, so 3 there (5)
+for i in 1 2 3; do SWEEP=t4 sbatch $E slurm/serve.sbatch TP8; done
+for i in 1 2; do SWEEP=t4 sbatch $E $Q4 slurm/serve.sbatch TP8; done
+
+# T5: our own prompt files, once, on the login node (downloads SPEED-Bench at the
+# revision pinned in scratch.lock; if the dataset is gated, `hf auth login` first)
+git pull && bash slurm/setup.sh prompts
+for L in TP8 TEP8; do SWEEP=t5 sbatch $E slurm/serve.sbatch $L; done          # (2)
+```
+
+The files match Paul's without comparing them: SPEED-Bench has not changed since
+Nov 4 (v1.1, now pinned), Paul cut his prompts on Nov 23, and the image, the tokenizer
+revision and the script are the same. A check for free: the new runs' real-minus-random
+decode steps should fall in the ranges of Table T5.
+
+`stalls.csv` after these runs shows whether a cell needs one more.
+
 ## 2. Stalls: which kernel compiles the first time a shape occurs
 
 **Settles:** the cause of the 10-11 s engine steps (Limitations). The step logs show
@@ -193,6 +225,21 @@ python3 analysis/stalls.py results/sweeps/<B>-TP8-2x4-warm --log logs/moe-serve-
 **Then:** name the kernel in Limitations. If a warm cache removes the stall, say that
 the benchmark's warm-up did not cover every mixed shape. The two stall-flagged T4
 cells get clean runs from item 1.
+
+**Results (Nov 28), jobs 5091690 (cold) and 5091702 (warm), TP8 2x4, kh[003,020]:**
+- Cold: 8 steps of 1.0-3.7 s, all the first of their size: 6 of the 17 first mixed sizes
+  over 256 tokens, and the first single prefills in the warm-ups. None of 192 repeated
+  sizes. Pass 2: none.
+- Warm, from the cold job's caches: no step over 1 s.
+- The cold job's long steps have the same sizes as the 10.3 s stalls of T4 job 5090902
+  (624, 728, 1159 and 413 tokens). So the stall is a compile on the first use of a step
+  size, cached on disk. Why it takes 2 s with the caches on scratch and 10 s in normal
+  runs (caches in `$HOME` and node-local `/tmp`) is not known.
+- Still open: which kernel. One command, no job:
+
+```bash
+python3 analysis/stalls.py results/sweeps/5091690-TP8-2x4-cold --ms 1000 --log logs/moe-serve-5091690.out
+```
 
 ## 3. Decode traces at batch 32 and 128
 

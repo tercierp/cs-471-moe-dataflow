@@ -156,7 +156,7 @@ def t5_jobs():
     for summary in sorted(SWEEPS.glob("*-*-2x4/summary.csv")):
         layout = summary.parent.name.split("-")[1]
         with summary.open() as f:
-            if layout in jobs and any(r.get("text") == "speed" for r in csv.DictReader(f)):
+            if layout in jobs and any(r.get("text") == "speed" and r["status"] == "ok" for r in csv.DictReader(f)):
                 jobs[layout].append(summary.parent.name)
     return jobs
 

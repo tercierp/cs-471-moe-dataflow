@@ -1,40 +1,40 @@
-setting,jobs,part,base_batch,tokens,mixed_ms,decode_ms
-default,5044858-TP8-2x4,colocate,1,16,40.88,9.57
-default,5044858-TP8-2x4,colocate,1,64,40.5,9.57
-default,5044858-TP8-2x4,colocate,1,256,127.84,9.56
-default,5044858-TP8-2x4,colocate,8,16,40.99,14.35
-default,5044858-TP8-2x4,colocate,8,64,40.77,14.07
-default,5044858-TP8-2x4,colocate,8,256,125.51,14.22
-default,5044858-TP8-2x4,standalone,1,16,40.18,
-default,5044858-TP8-2x4,standalone,1,64,39.72,
-default,5044858-TP8-2x4,standalone,1,128,49.3,
-default,5044858-TP8-2x4,standalone,1,256,61.21,
-default,5044858-TP8-2x4,standalone,1,384,126.6,
-default,5044858-TP8-2x4,standalone,1,512,129.12,
-default,5044858-TP8-2x4,standalone,1,1024,128.35,
-CUDA graphs to 1024 tokens,5044854-TP8-2x4-cg1024 5044856-TP8-2x4-cg1024,colocate,1,16,40.02,9.73
-CUDA graphs to 1024 tokens,5044854-TP8-2x4-cg1024 5044856-TP8-2x4-cg1024,colocate,1,64,41.4,9.71
-CUDA graphs to 1024 tokens,5044854-TP8-2x4-cg1024 5044856-TP8-2x4-cg1024,colocate,1,256,60.31,9.72
-CUDA graphs to 1024 tokens,5044854-TP8-2x4-cg1024 5044856-TP8-2x4-cg1024,colocate,8,16,40.56,14.21
-CUDA graphs to 1024 tokens,5044854-TP8-2x4-cg1024 5044856-TP8-2x4-cg1024,colocate,8,64,41.12,14.18
-CUDA graphs to 1024 tokens,5044854-TP8-2x4-cg1024 5044856-TP8-2x4-cg1024,colocate,8,256,61.59,14.38
-CUDA graphs to 1024 tokens,5044854-TP8-2x4-cg1024 5044856-TP8-2x4-cg1024,standalone,1,16,38.26,
-CUDA graphs to 1024 tokens,5044854-TP8-2x4-cg1024 5044856-TP8-2x4-cg1024,standalone,1,64,39.27,
-CUDA graphs to 1024 tokens,5044854-TP8-2x4-cg1024 5044856-TP8-2x4-cg1024,standalone,1,128,47.17,
-CUDA graphs to 1024 tokens,5044854-TP8-2x4-cg1024 5044856-TP8-2x4-cg1024,standalone,1,256,60.83,
-CUDA graphs to 1024 tokens,5044854-TP8-2x4-cg1024 5044856-TP8-2x4-cg1024,standalone,1,384,65.82,
-CUDA graphs to 1024 tokens,5044854-TP8-2x4-cg1024 5044856-TP8-2x4-cg1024,standalone,1,512,73.85,
-CUDA graphs to 1024 tokens,5044854-TP8-2x4-cg1024 5044856-TP8-2x4-cg1024,standalone,1,1024,99.66,
-"graphs to 1024, FULL requested: vLLM keeps decode-only graphs",5044859-TP8-2x4-cg1024-cgfull,colocate,1,16,124.29,9.63
-"graphs to 1024, FULL requested: vLLM keeps decode-only graphs",5044859-TP8-2x4-cg1024-cgfull,colocate,1,64,126.8,9.63
-"graphs to 1024, FULL requested: vLLM keeps decode-only graphs",5044859-TP8-2x4-cg1024-cgfull,colocate,1,256,127.69,9.61
-"graphs to 1024, FULL requested: vLLM keeps decode-only graphs",5044859-TP8-2x4-cg1024-cgfull,colocate,8,16,125.06,14.28
-"graphs to 1024, FULL requested: vLLM keeps decode-only graphs",5044859-TP8-2x4-cg1024-cgfull,colocate,8,64,129.57,14.26
-"graphs to 1024, FULL requested: vLLM keeps decode-only graphs",5044859-TP8-2x4-cg1024-cgfull,colocate,8,256,126.09,14.24
-"graphs to 1024, FULL requested: vLLM keeps decode-only graphs",5044859-TP8-2x4-cg1024-cgfull,standalone,1,16,126.21,
-"graphs to 1024, FULL requested: vLLM keeps decode-only graphs",5044859-TP8-2x4-cg1024-cgfull,standalone,1,64,133.41,
-"graphs to 1024, FULL requested: vLLM keeps decode-only graphs",5044859-TP8-2x4-cg1024-cgfull,standalone,1,128,143.38,
-"graphs to 1024, FULL requested: vLLM keeps decode-only graphs",5044859-TP8-2x4-cg1024-cgfull,standalone,1,256,134.16,
-"graphs to 1024, FULL requested: vLLM keeps decode-only graphs",5044859-TP8-2x4-cg1024-cgfull,standalone,1,384,130.47,
-"graphs to 1024, FULL requested: vLLM keeps decode-only graphs",5044859-TP8-2x4-cg1024-cgfull,standalone,1,512,125.41,
-"graphs to 1024, FULL requested: vLLM keeps decode-only graphs",5044859-TP8-2x4-cg1024-cgfull,standalone,1,1024,131.35,
+setting,jobs,part,base_batch,tokens,runs,step_ms,min_ms,max_ms,decode_ms
+default,5035121-TP8-2x4 5044858-TP8-2x4 5090915-TP8-2x4,standalone,1,16,3,40.08,38.78,40.18,
+default,5035121-TP8-2x4 5044858-TP8-2x4 5090915-TP8-2x4,standalone,1,64,3,40.54,39.72,46.18,
+default,5035121-TP8-2x4 5044858-TP8-2x4 5090915-TP8-2x4,standalone,1,128,3,47.84,47.03,49.3,
+default,5035121-TP8-2x4 5044858-TP8-2x4 5090915-TP8-2x4,standalone,1,256,3,61.21,60.45,62.39,
+default,5035121-TP8-2x4 5044858-TP8-2x4 5090915-TP8-2x4,standalone,1,384,3,128.35,126.6,140.6,
+default,5035121-TP8-2x4 5044858-TP8-2x4 5090915-TP8-2x4,standalone,1,512,3,129.12,127.45,140.8,
+default,5035121-TP8-2x4 5044858-TP8-2x4 5090915-TP8-2x4,standalone,1,1024,3,131.1,128.35,134.88,
+default,5035121-TP8-2x4 5044858-TP8-2x4 5090915-TP8-2x4,colocate,1,16,3,40.88,40.5,41.07,9.73
+default,5035121-TP8-2x4 5044858-TP8-2x4 5090915-TP8-2x4,colocate,1,64,3,40.5,40.19,42.2,9.66
+default,5035121-TP8-2x4 5044858-TP8-2x4 5090915-TP8-2x4,colocate,1,256,3,127.84,126.23,130.62,9.64
+default,5035121-TP8-2x4 5044858-TP8-2x4 5090915-TP8-2x4,colocate,8,16,3,41.78,40.99,44.15,14.35
+default,5035121-TP8-2x4 5044858-TP8-2x4 5090915-TP8-2x4,colocate,8,64,3,40.77,40.56,42.06,14.29
+default,5035121-TP8-2x4 5044858-TP8-2x4 5090915-TP8-2x4,colocate,8,256,3,129.95,125.51,130.56,14.25
+CUDA graphs to 1024 tokens,5044854-TP8-2x4-cg1024 5044856-TP8-2x4-cg1024 5090916-TP8-2x4-cg1024,standalone,1,16,3,39.08,37.44,40.93,
+CUDA graphs to 1024 tokens,5044854-TP8-2x4-cg1024 5044856-TP8-2x4-cg1024 5090916-TP8-2x4-cg1024,standalone,1,64,3,39.39,39.15,40.42,
+CUDA graphs to 1024 tokens,5044854-TP8-2x4-cg1024 5044856-TP8-2x4-cg1024 5090916-TP8-2x4-cg1024,standalone,1,128,3,47.29,47.05,48.06,
+CUDA graphs to 1024 tokens,5044854-TP8-2x4-cg1024 5044856-TP8-2x4-cg1024 5090916-TP8-2x4-cg1024,standalone,1,256,3,60.93,60.72,61.34,
+CUDA graphs to 1024 tokens,5044854-TP8-2x4-cg1024 5044856-TP8-2x4-cg1024 5090916-TP8-2x4-cg1024,standalone,1,384,3,65.84,65.8,66.21,
+CUDA graphs to 1024 tokens,5044854-TP8-2x4-cg1024 5044856-TP8-2x4-cg1024 5090916-TP8-2x4-cg1024,standalone,1,512,3,73.57,73.15,74.13,
+CUDA graphs to 1024 tokens,5044854-TP8-2x4-cg1024 5044856-TP8-2x4-cg1024 5090916-TP8-2x4-cg1024,standalone,1,1024,3,99.98,99.33,101.16,
+CUDA graphs to 1024 tokens,5044854-TP8-2x4-cg1024 5044856-TP8-2x4-cg1024 5090916-TP8-2x4-cg1024,colocate,1,16,3,40.08,39.92,40.12,9.72
+CUDA graphs to 1024 tokens,5044854-TP8-2x4-cg1024 5044856-TP8-2x4-cg1024 5090916-TP8-2x4-cg1024,colocate,1,64,3,40.34,40.25,42.45,9.71
+CUDA graphs to 1024 tokens,5044854-TP8-2x4-cg1024 5044856-TP8-2x4-cg1024 5090916-TP8-2x4-cg1024,colocate,1,256,3,60.56,60.07,61.22,9.72
+CUDA graphs to 1024 tokens,5044854-TP8-2x4-cg1024 5044856-TP8-2x4-cg1024 5090916-TP8-2x4-cg1024,colocate,8,16,3,40.51,40.46,40.66,14.25
+CUDA graphs to 1024 tokens,5044854-TP8-2x4-cg1024 5044856-TP8-2x4-cg1024 5090916-TP8-2x4-cg1024,colocate,8,64,3,41.34,40.69,41.55,14.23
+CUDA graphs to 1024 tokens,5044854-TP8-2x4-cg1024 5044856-TP8-2x4-cg1024 5090916-TP8-2x4-cg1024,colocate,8,256,3,61.82,61.36,62.86,14.37
+"graphs to 1024, FULL requested: vLLM keeps decode-only graphs",5044859-TP8-2x4-cg1024-cgfull 5090917-TP8-2x4-cg1024-cgfull 5090918-TP8-2x4-cg1024-cgfull,standalone,1,16,3,136.04,126.21,138.93,
+"graphs to 1024, FULL requested: vLLM keeps decode-only graphs",5044859-TP8-2x4-cg1024-cgfull 5090917-TP8-2x4-cg1024-cgfull 5090918-TP8-2x4-cg1024-cgfull,standalone,1,64,3,136.45,133.41,141.03,
+"graphs to 1024, FULL requested: vLLM keeps decode-only graphs",5044859-TP8-2x4-cg1024-cgfull 5090917-TP8-2x4-cg1024-cgfull 5090918-TP8-2x4-cg1024-cgfull,standalone,1,128,3,137.53,131.33,143.38,
+"graphs to 1024, FULL requested: vLLM keeps decode-only graphs",5044859-TP8-2x4-cg1024-cgfull 5090917-TP8-2x4-cg1024-cgfull 5090918-TP8-2x4-cg1024-cgfull,standalone,1,256,3,134.16,130.59,142.97,
+"graphs to 1024, FULL requested: vLLM keeps decode-only graphs",5044859-TP8-2x4-cg1024-cgfull 5090917-TP8-2x4-cg1024-cgfull 5090918-TP8-2x4-cg1024-cgfull,standalone,1,384,3,129.09,126.28,130.47,
+"graphs to 1024, FULL requested: vLLM keeps decode-only graphs",5044859-TP8-2x4-cg1024-cgfull 5090917-TP8-2x4-cg1024-cgfull 5090918-TP8-2x4-cg1024-cgfull,standalone,1,512,3,127.44,125.41,130.67,
+"graphs to 1024, FULL requested: vLLM keeps decode-only graphs",5044859-TP8-2x4-cg1024-cgfull 5090917-TP8-2x4-cg1024-cgfull 5090918-TP8-2x4-cg1024-cgfull,standalone,1,1024,3,131.35,127.55,136.61,
+"graphs to 1024, FULL requested: vLLM keeps decode-only graphs",5044859-TP8-2x4-cg1024-cgfull 5090917-TP8-2x4-cg1024-cgfull 5090918-TP8-2x4-cg1024-cgfull,colocate,1,16,3,127.56,124.29,127.96,9.65
+"graphs to 1024, FULL requested: vLLM keeps decode-only graphs",5044859-TP8-2x4-cg1024-cgfull 5090917-TP8-2x4-cg1024-cgfull 5090918-TP8-2x4-cg1024-cgfull,colocate,1,64,3,131.55,126.8,131.62,9.63
+"graphs to 1024, FULL requested: vLLM keeps decode-only graphs",5044859-TP8-2x4-cg1024-cgfull 5090917-TP8-2x4-cg1024-cgfull 5090918-TP8-2x4-cg1024-cgfull,colocate,1,256,3,129.81,127.69,129.91,9.61
+"graphs to 1024, FULL requested: vLLM keeps decode-only graphs",5044859-TP8-2x4-cg1024-cgfull 5090917-TP8-2x4-cg1024-cgfull 5090918-TP8-2x4-cg1024-cgfull,colocate,8,16,3,128.94,125.06,132.93,14.28
+"graphs to 1024, FULL requested: vLLM keeps decode-only graphs",5044859-TP8-2x4-cg1024-cgfull 5090917-TP8-2x4-cg1024-cgfull 5090918-TP8-2x4-cg1024-cgfull,colocate,8,64,3,129.57,127.81,132.47,14.42
+"graphs to 1024, FULL requested: vLLM keeps decode-only graphs",5044859-TP8-2x4-cg1024-cgfull 5090917-TP8-2x4-cg1024-cgfull 5090918-TP8-2x4-cg1024-cgfull,colocate,8,256,3,128.84,126.09,128.88,14.24

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Build scratch from scratch.lock: the pinned vLLM image and model revision.
 # Safe to rerun; finished steps are skipped and downloads resume.
-#   bash slurm/setup.sh [image|weights|nccl|verify|all]
+#   bash slurm/setup.sh [image|weights|nccl|prompts|verify|all]
 # On a login node the image step submits slurm/build_image.sbatch, because
 # compressing the image there takes hours; the weights download runs here.
 set -euo pipefail
@@ -52,6 +52,31 @@ if [[ $step == nccl || $step == all ]]; then
             CUDA_HOME="$NVHPC_ROOT/Linux_x86_64/24.7/cuda/12.5" NCCL_HOME="$nccl" \
             NVCC_GENCODE="-gencode=arch=compute_90,code=sm_90"
     fi
+fi
+
+# T5's real prompts: SPEED-Bench's three throughput splits, pandas and pyarrow for the
+# prompt script and vllm bench's custom dataset loader (only what the image lacks, without
+# dependencies so the image's numpy stays), and the prompts cut to the T4 input lengths
+# (benchmarks/real_prompts.py). Same revision, image and tokenizer => the same files.
+if [[ $step == prompts || $step == all ]]; then
+    prompts=$PROJECT_SCRATCH/prompts pylib=$PROJECT_SCRATCH/pylib
+    if [[ -f $prompts/speed_512.jsonl && -f $prompts/speed_4096.jsonl && -f $prompts/speed_32768.jsonl ]]; then
+        echo "prompts exist: $prompts"
+    elif [[ ! -f $SIF ]]; then
+        echo "prompts need the image: rerun 'bash slurm/setup.sh prompts' once it is built"
+    else
+        "$HF" download nvidia/SPEED-Bench --repo-type dataset --revision "$SPEED_BENCH_REVISION" \
+            --include "throughput_1k/*" "throughput_8k/*" "throughput_32k/*"
+        missing=$(PYTHONPATH=$pylib vllm_exec python3 -c "
+import importlib.util
+need = {'pandas': 'pandas>=2.2,<3', 'pyarrow': 'pyarrow', 'dateutil': 'python-dateutil',
+        'six': 'six', 'pytz': 'pytz', 'tzdata': 'tzdata'}
+print(' '.join(pip for mod, pip in need.items() if importlib.util.find_spec(mod) is None))" | tail -1)
+        echo "installing into $pylib: ${missing:-nothing}"
+        [[ -z $missing ]] || vllm_exec python3 -m pip install --quiet --no-deps --target "$pylib" $missing
+        PYTHONPATH=$pylib vllm_exec python3 "$REPO/benchmarks/real_prompts.py" "$prompts"
+    fi
+    md5sum "$prompts"/speed_*.jsonl 2>/dev/null || true
 fi
 
 if [[ $step == verify || $step == all ]]; then

@@ -10,3 +10,4 @@ VLLM_IMAGE_DIGEST=sha256:f8649f17426cb41a522d9de76ff40b173b9b92c0057fa4c68e2fcb1
 HF_HUB_VERSION=1.8.0                                            # hf CLI used for download and verify
 NCCL_TESTS_VERSION=v2.21.1                                      # built against the image's NCCL
 NVHPC_MODULE=nvhpc/24.7-mpi                                     # Kuma module: nvcc, MPI, nsys, ncu
+SPEED_BENCH_REVISION=fa4e669bee2a4393c56aa8ed05a7c667897f9590  # nvidia/SPEED-Bench v1.1, 2026-11-04: T5 prompts

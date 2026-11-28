@@ -76,7 +76,14 @@ def eplb():
     groups = defaultdict(list)  # name -> run folders
     for run in sorted(SWEEPS.glob("*-*-2x4")):
         layout = run.name.split("-")[1]
-        if any(r.get("text") == "speed" for r in summary_rows(run)):
+        # T5 jobs, by their real-prompt rows in any status: in 5090913 and 5090914 those
+        # failed (no prompt files on that user's scratch), but the random rows are valid.
+        summary = run / "summary.csv"
+        if not summary.exists():
+            continue
+        with summary.open() as f:
+            t5 = any(r.get("text") == "speed" for r in csv.DictReader(f))
+        if t5:
             groups[f"{layout}, no EPLB (T5)"].append(run)
     for suffix, name in [("-eplb", "TEP8, EPLB"), ("-eplb16", "TEP8, EPLB + 16 replicas")]:
         groups[name] = sorted(SWEEPS.glob(f"*-TEP8-2x4{suffix}"))

@@ -3,8 +3,8 @@
 
     python3 benchmarks/real_prompts.py OUT_DIR        # inside the serving image (tokenizer, pandas)
 
-Run once, on a login node, after downloading nvidia/SPEED-Bench (qualitative, throughput_1k,
-throughput_8k, throughput_32k splits) into $HF_HOME. Writes speed_<len>.jsonl with the
+Run by `bash slurm/setup.sh prompts`, which downloads nvidia/SPEED-Bench at
+SPEED_BENCH_REVISION (scratch.lock) into $HF_HOME first. Writes speed_<len>.jsonl with the
 first turn of every prompt that has at least <len> tokens, cut to <len> tokens and decoded
 back to text; only prompts that re-encode to <len> +- 2 tokens are kept, so the measured
 prefill shapes match the random-token runs. Each line keeps its category, so routing can be
@@ -28,7 +28,8 @@ SOURCES = {512: "throughput_1k", 4096: "throughput_8k", 32768: "throughput_32k"}
 def main():
     out = Path(sys.argv[1])
     out.mkdir(parents=True, exist_ok=True)
-    root = Path(snapshot_download("nvidia/SPEED-Bench", repo_type="dataset", local_files_only=True))
+    root = Path(snapshot_download("nvidia/SPEED-Bench", repo_type="dataset", local_files_only=True,
+                                  revision=os.environ.get("SPEED_BENCH_REVISION")))
     tok = AutoTokenizer.from_pretrained(os.environ["MODEL"], revision=os.environ.get("MODEL_REVISION"))
     for length, split in SOURCES.items():
         df = pd.read_parquet(next((root / split).glob("*.parquet")))

@@ -5,12 +5,21 @@
 Writes to the sweeps directory:
     aggregate.csv     per configuration, point and metric: runs, centre, min, max
     comparisons.csv   TP8 vs TEP8 and 2x4 vs 4x2 at each point and metric
+    stalls.csv        the points left out for an engine stall: job, configuration, point,
+                      and each stalled step (index, tokens, ms)
 
 Only real timings count: folders named <job>-<layout>-<NxG> (so not -router runs,
 which are eager), points with status ok, and random-token rows (T5 jobs run every
 point with random tokens and then real prompts; their random rows count as runs). Runs on a node in EXCLUDED_NODES are
 left out, using the node list in the run's env.txt, and the script prints which.
 Runs without a node list are kept and printed too.
+
+A point of a run is left out if one of its measured steps took over STALL_MS: an engine
+stall, the first time the server meets a step size (about 10 s where steps otherwise take
+under 2 s; no step falls between 2 and 9 s). With an empty compile cache the same sizes
+stall, and with a warm one they do not (PLAN item 2), so a stall measures a one-time compile,
+not serving. One stall cuts a run's throughput by 18-55%. stalls.csv lists them; more
+runs replace them.
 
 A run is the unit of repetition: steps inside one job share a boot and a set of
 nodes, so they are not independent. Each job gives one value per metric (its
@@ -46,6 +55,7 @@ NODE_LIST = re.compile(r"\bnodes=([a-z]+)\[?([\d,-]+)\]?")
 # kh026: every run including it took about 2x longer at large prefill, and the
 # gap grows with message size. Spotted after the runs; its links report full speed.
 EXCLUDED_NODES = {"kh026"}
+STALL_MS = 5000
 
 
 def run_nodes(sweep):
@@ -60,6 +70,14 @@ def run_nodes(sweep):
         low, _, high = part.partition("-")
         hosts.update(f"{prefix}{i:0{len(low)}d}" for i in range(int(low), int(high or low) + 1))
     return hosts
+
+
+def stalls(sweep, row):
+    """Measured steps of one point of one run that took over STALL_MS: [(index, tokens, ms)]."""
+    path = sweep / f"b{row['batch']}_i{row['input_len']}_o{row['output_len']}.steps.csv"
+    with path.open() as f:
+        return [(int(s["i"]), int(s["ctx_tokens"]) + int(s["gen_tokens"]), float(s["ms"]))
+                for s in csv.DictReader(f) if float(s["ms"]) > STALL_MS]
 
 
 def run_metrics(sweep, row):
@@ -83,8 +101,9 @@ def run_metrics(sweep, row):
 
 
 def collect(sweeps_dir):
-    """{(layout, topology, batch, input, output, metric): {job: value}}, skipped points, excluded and unknown-node jobs."""
-    values, skipped, excluded, unknown = defaultdict(dict), 0, {}, []
+    """{(layout, topology, batch, input, output, metric): {job: value}}, skipped points, excluded and
+    unknown-node jobs, stalled points."""
+    values, skipped, excluded, unknown, stalled = defaultdict(dict), 0, {}, [], []
     for sweep in sorted(p for p in sweeps_dir.iterdir() if p.is_dir()):
         name = RUN_DIR.match(sweep.name)
         summary = sweep / "summary.csv"
@@ -108,9 +127,15 @@ def collect(sweeps_dir):
             unknown.append(job)
         for row in ok:
             point = (layout, topology, int(row["batch"]), int(row["input_len"]), int(row["output_len"]))
+            long_steps = stalls(sweep, row)
+            if long_steps:
+                stalled.append({"job": job, "layout": layout, "topology": topology,
+                                "point": f"b{point[2]}_i{point[3]}_o{point[4]}",
+                                "steps": " ".join(f"{i}:{tokens}:{ms:.0f}" for i, tokens, ms in long_steps)})
+                continue
             for metric, value in run_metrics(sweep, row).items():
                 values[(*point, metric)][job] = value
-    return values, skipped, excluded, unknown
+    return values, skipped, excluded, unknown, stalled
 
 
 def summarise(values):
@@ -163,12 +188,16 @@ def write(rows, path):
 
 def main():
     sweeps_dir = Path(sys.argv[1]) if len(sys.argv) > 1 else REPO / "results/sweeps"
-    values, skipped, excluded, unknown = collect(sweeps_dir)
+    values, skipped, excluded, unknown, stalled = collect(sweeps_dir)
     rows = summarise(values)
     write(rows, sweeps_dir / "aggregate.csv")
     comparisons = compare(rows)
     write(comparisons, sweeps_dir / "comparisons.csv")
+    write(stalled, sweeps_dir / "stalls.csv")
     print(f"skipped {skipped} failed points")
+    print(f"left out {len(stalled)} points with an engine stall (steps index:tokens:ms):")
+    for s in stalled:
+        print(f"  {s['job']} {s['layout']} {s['topology']} {s['point']}: {s['steps']}")
     print(f"left out {len(excluded)} runs on excluded nodes: "
           + (", ".join(f"{job} ({' '.join(hosts)})" for job, hosts in excluded.items()) or "none"))
     print(f"kept {len(unknown)} runs with no node list: {' '.join(unknown) or 'none'}")
