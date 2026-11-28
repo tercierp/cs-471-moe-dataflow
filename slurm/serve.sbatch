@@ -205,7 +205,7 @@ until curl -sf "http://$MASTER_ADDR:$PORT/health" >/dev/null; do
     if (( SECONDS > STARTUP_TIMEOUT )); then
         echo "server not ready after ${SECONDS}s: startup hang (retry $RETRY)"
         kill $SERVER 2>/dev/null || true
-        [[ -n ${GPM:-} ]] && kill $GPM 2>/dev/null
+        [[ -z ${GPM:-} ]] || kill $GPM 2>/dev/null || true
         if (( RETRY < ${MAX_RETRIES:-2} )); then
             again=(--job-name="$SLURM_JOB_NAME")
             exc=$(scontrol show job "$SLURM_JOB_ID" | grep -o 'ExcNodeList=[^ ]*' | cut -d= -f2 || true)
@@ -260,4 +260,4 @@ kill $SERVER 2>/dev/null || true
 if [[ -n ${COLD_CACHE:-} ]]; then
     cp -a "$FLASHINFER_WORKSPACE_BASE/.cache/flashinfer" "$JIT_CACHE/" 2>/dev/null || true
 fi
-[[ -n ${GPM:-} ]] && kill $GPM
+[[ -z ${GPM:-} ]] || kill $GPM 2>/dev/null || true

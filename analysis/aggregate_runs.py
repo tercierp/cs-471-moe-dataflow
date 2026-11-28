@@ -8,9 +8,10 @@ Writes to the sweeps directory:
     stalls.csv        the points left out for an engine stall: job, configuration, point,
                       and each stalled step (index, tokens, ms)
 
-Only T4 runs with full DeepGEMM warm-up count (analysis/run_filter.py): folders named
-<job>-<layout>-<NxG> (so not -router runs, which are eager, nor interventions) whose
-env.txt records sweep=t4 and deep_gemm_warmup=full, and their points with status ok. T5
+Only the final campaign's T4 runs with full DeepGEMM warm-up count (analysis/run_filter.py):
+folders named <job>-<layout>-<NxG> (so not -router runs, which are eager, nor
+interventions), from run_filter.FIRST_JOB on, whose env.txt records sweep=t4 and
+deep_gemm_warmup=full, and their points with status ok (every request completed). T5
 and preliminary jobs measure some of the same points but are not T4 runs. Every point
 should then have RUNS_PER_POINT runs per configuration: the script prints any with fewer,
 and if a top-up run gives a point more, the first RUNS_PER_POINT by job ID count (a rule
@@ -47,33 +48,15 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-from run_filter import measured
+from run_filter import EXCLUDED_NODES, in_campaign, run_nodes
 
 REPO = Path(__file__).resolve().parents[1]
 RUN_DIR = re.compile(r"(\d+)-(\w+)-(\d+x\d+)$")
 RATES = {"output_tokens_per_s"}
 PAIRS = {"layout": ("TP8", "TEP8"), "topology": ("2x4", "4x2")}
-NODE_LIST = re.compile(r"\bnodes=([a-z]+)\[?([\d,-]+)\]?")
 
-# kh026: every run including it took about 2x longer at large prefill, and the
-# gap grows with message size. Spotted after the runs; its links report full speed.
-EXCLUDED_NODES = {"kh026"}
 STALL_MS = 5000
 RUNS_PER_POINT = 5
-
-
-def run_nodes(sweep):
-    """Hosts of a run from env.txt (nodes=kh[041-043,045]), empty if it has no node list."""
-    env = sweep / "env.txt"
-    found = NODE_LIST.search(env.read_text(errors="replace")) if env.exists() else None
-    if not found:
-        return set()
-    prefix, ranges = found.groups()
-    hosts = set()
-    for part in ranges.split(","):
-        low, _, high = part.partition("-")
-        hosts.update(f"{prefix}{i:0{len(low)}d}" for i in range(int(low), int(high or low) + 1))
-    return hosts
 
 
 def stalls(sweep, row):
@@ -113,7 +96,7 @@ def collect(sweeps_dir):
         summary = sweep / "summary.csv"
         if not name or not summary.exists():
             continue
-        if not measured(sweep, "t4"):
+        if not in_campaign(sweep, "t4"):
             other += 1
             continue
         job, layout, topology = name.groups()
@@ -203,7 +186,7 @@ def main():
     comparisons = compare(rows)
     write(comparisons, sweeps_dir / "comparisons.csv")
     write(stalled, sweeps_dir / "stalls.csv")
-    print(f"left out {other} runs that are not T4 runs with full warm-up")
+    print(f"left out {other} runs that are not final-campaign T4 runs with full warm-up")
     print(f"skipped {skipped} failed points")
     short = [f"{r['layout']} {r['topology']} b{r['batch']}_i{r['input_len']}_o{r['output_len']} ({r['runs']})"
              for r in rows if r["metric"] == "ttft_ms" and r["runs"] != RUNS_PER_POINT]

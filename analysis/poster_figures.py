@@ -22,7 +22,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib.patches import FancyBboxPatch, Rectangle  # noqa: E402
 
-from run_filter import measured  # noqa: E402
+from run_filter import first_runs, measured  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 OUT = REPO / "submisisons/figures"
@@ -154,13 +154,12 @@ def topology():
 
 def t5_jobs():
     """T5 timing jobs per layout (random then real text per point, same server): 2x4 runs
-    without a suffix, of the t5 set, with full DeepGEMM warm-up (run_filter.py)."""
-    jobs = {"TP8": [], "TEP8": []}
-    for summary in sorted(SWEEPS.glob("*-*-2x4/summary.csv")):
-        layout = summary.parent.name.split("-")[1]
-        if layout in jobs and measured(summary.parent, "t5"):
-            jobs[layout].append(summary.parent.name)
-    return jobs
+    without a suffix, of the t5 set, from the final campaign with full DeepGEMM warm-up, the
+    first 3 by job ID (run_filter.py)."""
+    return {layout: [run.name for run in first_runs(
+                run for run in SWEEPS.glob(f"*-{layout}-2x4")
+                if (run / "summary.csv").exists() and measured(run, "t5"))]
+            for layout in ["TP8", "TEP8"]}
 
 
 def stalled(job, row):
@@ -195,7 +194,9 @@ def t5():
             deltas = []
             for job in t5_jobs_[layout]:
                 s = {(r["batch"], r["input_len"], r["text"]): r for r in csv.DictReader((SWEEPS / job / "summary.csv").open())}
-                rnd, real = s[(str(b), str(i), "random")], s[(str(b), str(i), "speed")]
+                rnd, real = s.get((str(b), str(i), "random")), s.get((str(b), str(i), "speed"))
+                if not rnd or not real or rnd["status"] != "ok" or real["status"] != "ok":
+                    continue
                 if stalled(job, rnd) or stalled(job, real):
                     continue
                 deltas.append(float(real["median_decode_step_ms"]) - float(rnd["median_decode_step_ms"]))

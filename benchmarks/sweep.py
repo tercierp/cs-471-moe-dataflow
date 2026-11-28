@@ -55,7 +55,7 @@ SUMMARY_FIELDS = [
     "mean_tpot_ms", "median_tpot_ms", "p99_tpot_ms", "mean_itl_ms",
     "output_throughput", "total_token_throughput",
     "decode_steps", "full_batch_share", "median_decode_step_ms", "max_prefill_step_ms",
-    "start_epoch", "end_epoch", "tag",
+    "start_epoch", "end_epoch", "tag", "completed",
 ]
 
 
@@ -210,10 +210,10 @@ def run_point(args, out, writer, capacity, batch, input_len, output_len, text="r
         start = args.server_log.stat().st_size
         result = out / f"{name}.json"
         waves = 4 if batch <= 8 else 3
+        num_prompts = max(waves * batch, 8)
         # The window analysis/gpm_windows.py averages GPU activity over.
         row["start_epoch"] = round(time.time(), 1)
-        run = bench(args, batch, input_len, output_len, max(waves * batch, 8), result, profile=args.profile,
-                    text=text)
+        run = bench(args, batch, input_len, output_len, num_prompts, result, profile=args.profile, text=text)
         row["end_epoch"] = round(time.time(), 1)
         time.sleep(2)  # let the last iteration lines reach the log
         steps = read_steps(args.server_log, start)
@@ -225,7 +225,11 @@ def run_point(args, out, writer, capacity, batch, input_len, output_len, text="r
             metrics = json.loads(result.read_text())
             row.update({k: round(metrics[k], 3) for k in SUMMARY_FIELDS if isinstance(metrics.get(k), float)})
             row.update(step_stats(steps, batch))
-            row["status"] = "ok"
+            # vllm bench exits 0 and writes its result even when requests fail (a server that
+            # crashed mid-point gives completed 0 and every metric 0): ok only if all completed.
+            row["completed"] = metrics.get("completed")
+            complete = metrics.get("completed") == num_prompts and not metrics.get("failed")
+            row["status"] = "ok" if complete else f"failed: {metrics.get('completed')} of {num_prompts} requests"
     writer.writerow(row)
     print(f"{name}: {row['status']} tpot={row.get('median_tpot_ms', '-')} ttft={row.get('median_ttft_ms', '-')}",
           flush=True)

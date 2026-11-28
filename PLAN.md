@@ -7,7 +7,7 @@ background.
 
 | # | Item | Status | Jobs left |
 |---|---|---|---|
-| 1 | Every vLLM experiment again, with full DeepGEMM warm-up | 48 jobs submitted Nov 28 | 0 |
+| 1 | Every vLLM experiment again, with full DeepGEMM warm-up | Code written; first submission cancelled | 53 |
 | 2 | Decode traces at batch 32 and 128 | Code: two lines | 4 |
 | 3 | 4x2 all-reduce in the server's process layout | CPU-load code written; layout code not | 7 |
 | 4 | TTFT order with real prompts at 32K | Code: small | 2 |
@@ -50,49 +50,74 @@ yet compiles it on the spot: the 10 s stalls (report, Limitations).
 `VLLM_DEEP_GEMM_WARMUP=full` runs every token count up to the 8192-token step limit for
 every matrix shape (32,768 calls, seconds in total). The same kernels run; they are only
 compiled before serving. The 5 TP8 grid reruns with it (5109695-5109699): no stall,
-startup as before, decode steps and throughput within the older stall-free runs' ranges.
-They ran the same day, with the same image and code, so they count as T4 runs.
+startup as before, and decode steps and throughput with no systematic shift from the
+older stall-free runs (values on both sides of their ranges, about as often as chance).
+They stay the warm-up's evidence (report, Limitations), not measurements: the final
+campaign is submitted at once and interleaved.
 
 **Code (written):**
 - `slurm/serve.sbatch`: `export VLLM_DEEP_GEMM_WARMUP=${VLLM_DEEP_GEMM_WARMUP:-full}`, and
   write `sweep=$SWEEP deep_gemm_warmup=$VLLM_DEEP_GEMM_WARMUP` to `env.txt`. Every later
   job (items 2-5) then warms up too.
-- The analysis uses only warm-up runs (`analysis/run_filter.py`): `env.txt` records
-  `deep_gemm_warmup=full`, or the job is one of 5109695-5109699 (warm-up checked in their
-  logs, before the record existed). In `aggregate_runs.py` (T4: only `sweep=t4` runs, so
-  T5 and preliminary jobs no longer count as grid runs; if a top-up gives a point more
-  than 5 runs, the first 5 by job ID count), `repeat_stats.py` (EPLB, T7 server), `figures.py` (T3, T4,
-  T6) and `poster_figures.py` (T5).
-- The 5 s check is now an error: a stall in a warm-up run means the warm-up missed a
-  kernel, which the report must then say. `aggregate_runs.py` lists it and exits with 1.
+- The watchdog's resubmitted job keeps `--exclude`, the job name and, for `moe-4x2`,
+  `--dependency=singleton`, so it cannot land on kh026 or overlap another 4x2 job.
+- `benchmarks/sweep.py`: a point is `ok` only if every request completed. `vllm bench`
+  exits 0 and writes its result when the server crashed mid-point (completed 0, every
+  metric 0); 9 such points sat in the repo as `ok`. The summary has a `completed` column.
+- `analysis/run_filter.py` decides which runs count, for every analysis: the final
+  campaign (`FIRST_JOB` on), full warm-up, the right sweep set, no node in
+  `EXCLUDED_NODES` (kh026), and the first runs by job ID if a setting has more than
+  planned: 5 per T4 point (`aggregate_runs.py`), 3 per setting for T5, EPLB, T7
+  (`repeat_stats.py`), T3/T6 (`figures.py`) and the poster's T5.
+- The 5 s check is an error in `aggregate_runs.py`: a stall in a warm-up run means the
+  warm-up missed a kernel, which the report must then say.
 - `repeat_stats.py` counts only `-t7` jobs as T7 server runs, so a later trace of the same
   configuration does not become a fourth default run.
-- The watchdog's resubmitted job keeps `--exclude`, the job name and, for `moe-4x2`,
-  `--dependency=singleton`, so it cannot land on kh026 or overlap another 4x2 job. Only
-  for jobs submitted after this fix (Slurm keeps each job's script as submitted).
-- Until the reruns land, the analysis finds only the 5 TP8 grid runs: do not regenerate
-  `aggregate.csv` or the figures before then.
+- Until the reruns land, the analysis finds no runs: do not regenerate `aggregate.csv` or
+  the figures before then.
 
-**Submitted (Nov 28, after the code above was pushed; 48 jobs):**
+**The first submission (Nov 28, 48 jobs) is cancelled.** It ran the old watchdog and the
+old point status, and was not interleaved. Its finished runs stay in `results/` but do not
+count: they come before `FIRST_JOB`. Cancel what is left, then commit, push and pull
+this code:
 
 ```bash
-# T4: 5 warm-up runs per layout and topology; TP8 has 3 on 2x4 and 2 on 4x2 (15)
-for i in 1 2; do SWEEP=t4 sbatch $E slurm/serve.sbatch TP8; done
-for i in 1 2 3 4 5; do SWEEP=t4 sbatch $E slurm/serve.sbatch TEP8; done
-for i in 1 2 3; do SWEEP=t4 sbatch $E $Q4 slurm/serve.sbatch TP8; done
-for i in 1 2 3 4 5; do SWEEP=t4 sbatch $E $Q4 slurm/serve.sbatch TEP8; done
-# T5 (6)
-for i in 1 2 3; do for L in TP8 TEP8; do SWEEP=t5 sbatch $E slurm/serve.sbatch $L; done; done
+scancel -u $USER --name=moe-serve,moe-4x2       # pending and running serve jobs only
+squeue -u $USER                                  # nothing of ours left
+```
+
+**Submit (53 jobs).** One job alone first, and check it once it serves (about 20 min):
+its `env.txt` ends with `sweep=t4 deep_gemm_warmup=full`, and its log shows the full
+warm-up. Its job ID is `FIRST_JOB` in `analysis/run_filter.py`.
+
+```bash
+SWEEP=t4 sbatch $E slurm/serve.sbatch TP8
+grep deep_gemm_warmup results/sweeps/<job>-TP8-2x4/env.txt
+tr '\r' '\n' < logs/moe-serve-<job>.out | grep -m1 'DeepGEMM warmup.*32768/32768'
+```
+
+Then the rest. Settings that are compared are interleaved, so each pair shares the same
+days and node pool: TP8 with TEP8, T5 with EPLB, T3 with T6, the four T7 settings.
+
+```bash
+# T4: 5 runs per layout and topology, with the first job above (19)
+for i in 1 2 3 4 5; do
+  for L in TP8 TEP8; do
+    [[ $i == 1 && $L == TP8 ]] || SWEEP=t4 sbatch $E slurm/serve.sbatch $L
+    SWEEP=t4 sbatch $E $Q4 slurm/serve.sbatch $L
+  done
+done
+# T5 and T6's EPLB settings (12)
+for i in 1 2 3; do
+  for L in TP8 TEP8; do SWEEP=t5 sbatch $E slurm/serve.sbatch $L; done
+  EPLB=1 SWEEP=t5 sbatch $E slurm/serve.sbatch TEP8
+  EPLB=1 EPLB_REDUNDANT=16 SWEEP=t5 sbatch $E slurm/serve.sbatch TEP8
+done
 # T3 and T6's CUDA-graph settings (9)
 for i in 1 2 3; do
   SWEEP=t3 sbatch $E slurm/serve.sbatch TP8
   CG_MAX=1024 SWEEP=t3 sbatch $E slurm/serve.sbatch TP8
   CG_MAX=1024 CG_MODE=FULL SWEEP=t3 sbatch $E slurm/serve.sbatch TP8
-done
-# T6's EPLB settings (6)
-for i in 1 2 3; do
-  EPLB=1 SWEEP=t5 sbatch $E slurm/serve.sbatch TEP8
-  EPLB=1 EPLB_REDUNDANT=16 SWEEP=t5 sbatch $E slurm/serve.sbatch TEP8
 done
 # T7 server traces on 4x2, one at a time (12)
 for i in 1 2 3; do
@@ -103,16 +128,9 @@ for i in 1 2 3; do
 done
 ```
 
-- The 20 4x2 jobs run one at a time, about 15 h. TP8's 4x2 grid runs come a few hours
-  before TEP8's; on 2x4, four jobs run at a time, so the layouts run within hours of each
-  other.
-- These jobs were queued before the watchdog fix: a hung one resubmits without
-  `--exclude`, under the name `moe-serve` and without the singleton dependency. Watch for
-  4x2 resubmissions and check each is not on kh026 and shared its nodes with no other
-  job (the node-sharing lines of its `env.txt`):
-  `squeue -u $USER -o '%i %j %D %N %T' | awk '$2=="moe-serve" && $3==4'`
-- If a run fails a point, submit one more of that setting; if a cell then has more runs
-  than planned, the first ones by job ID count. Decided now, before the data.
+- The 22 4x2 jobs run one at a time, about 15 h.
+- If a run fails a point, submit one more of that setting; if a setting then has more
+  runs than planned, the first ones by job ID count. Decided now, before the data.
 - Not here: the T2 traces, which item 2 retraces anyway; the routing log (eager, its
   timings are not used); the `nccl-tests`, PyTorch, GEMM and HBM probes (no vLLM).
 
