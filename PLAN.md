@@ -234,13 +234,37 @@ at batch 32 and 128 were left out" limitation.
 
 **Settles:** why the server's 64 MiB all-reduces on 4x2 take 5.6 ms against
 4.4-4.5 ms in every isolated test (24-29% more per pass).
-- T7 ruled out: NCCL's settings, CPU load, alternation with compute, vLLM's NCCL
-  wrapper, memory pressure.
+- T7 ruled out: NCCL's settings, alternation with compute, vLLM's NCCL wrapper, memory
+  pressure.
+- Busy CPUs are back in. With 32 busy loops per node, `nccl-tests` took 5.90 and 5.63 ms
+  per 64 MiB all-reduce in the two new runs (5083029, 5083030, both on
+  kh[018,027,035,054]), against 4.5 ms idle. In Paul's run on other nodes they slowed only
+  sizes below 16 MiB. With 4 loops: no change in any run. This is the only isolated test
+  that reproduces the server's 5.6-5.7 ms.
+- `cpu_load` starts its loops in a one-task `srun` step, so Slurm may confine all 32 to one
+  or two cores, and the test ranks may be pinned the same way. "32 busy cores" may in fact
+  be loops sharing a core with NCCL's proxy threads. Nothing recorded which cores either
+  could use.
 - Untested: the process layout. Every isolated test starts one SLURM task per GPU; the
   server starts one task per node and vLLM spawns the GPU workers, so CPU binding and
   process layout differ.
 
-**Code:** `benchmarks/ar_interleave.py` and `slurm/ar_interleave.sbatch`:
+**Code for the CPU load (written, not yet committed):**
+- `slurm/ar_probe.sbatch`: adds 8 and 16 busy loops (`cpu8`, `cpu16`). Writes `cores.txt`
+  (the cores each test rank and each node's loops may use), `windows.csv` (when each
+  condition ran), and names NCCL's threads (`NCCL_SET_THREAD_NAME=1`).
+- New `benchmarks/cpu_sample.py`, started on every node by the probe and by `CPU_LOG=1`
+  serve runs (during the sweep, suffix `-cpulog`). It samples once per second: busy cores
+  per node, our busy time, our threads over 0.2 of a core with the core each ran on, and the
+  cores each of our processes may use. Host Python, outside the container.
+- New `analysis/cpu_load.py`: per measured run or probe condition and node, busy cores,
+  the busiest threads (worker main threads, NCCL's proxy threads), where they ran and
+  where they could run.
+- Tested on a fake `/proc` only: the first real run shows whether host `python3` exists on
+  the compute nodes (if not, it falls back to the container).
+
+**Code for the process layout (not written):** `benchmarks/ar_interleave.py` and
+`slurm/ar_interleave.sbatch`:
 - A mode that starts one task per node and spawns one process per GPU, as vLLM does,
   with the server's NCCL environment.
 - The job runs both modes, so both use the same nodes.
@@ -250,7 +274,18 @@ at batch 32 and 128 were left out" limitation.
 
 **Submit:**
 
+Already submitted on Nov 27, before the code above: 2 probe runs off
+kh[018,027,035,054] (no `cpu8`/`cpu16`, no core lists):
+`sbatch --exclude=kh026,kh018,kh027,kh035,kh054 --job-name=moe-4x2 --dependency=singleton slurm/ar_probe.sbatch`.
+
 ```bash
+# CPU load: the probe with 8 and 16 busy loops, core lists and the sampler (2)
+for i in 1 2; do sbatch $E --job-name=moe-4x2 --dependency=singleton slurm/ar_probe.sbatch; done
+# CPU load of the server during an 8192-token pass, untraced (the profiler adds CPU work),
+# on 4x2 and on 2x4, where the model holds (2)
+CPU_LOG=1 SWEEP=trace sbatch $E $Q4 slurm/serve.sbatch TP8
+CPU_LOG=1 SWEEP=trace sbatch $E slurm/serve.sbatch TP8
+
 # the probe in both layouts on 4x2, and on 2x4 to compare NCCL's rings
 sbatch $E --nodes=4 --ntasks-per-node=2 --gres=gpu:2 --job-name=moe-4x2 --dependency=singleton slurm/ar_interleave.sbatch
 sbatch $E slurm/ar_interleave.sbatch
@@ -261,6 +296,13 @@ NCCL_DEBUG_SUBSYS=INIT,NET,GRAPH,TUNING T7=1 TORCH_PROFILE=1 SWEEP=trace sbatch 
 **Analyse, on Kuma:**
 
 ```bash
+# CPU load
+python3 analysis/repeat_stats.py                     # nccl-tests cpu4/8/16/32, all probe runs
+python3 analysis/cpu_load.py results/nccl/<probe job>-4x2-t7 --window cpu
+python3 analysis/cpu_load.py results/sweeps/<job>-TP8-4x2-cpulog --window i8192
+python3 analysis/cpu_load.py results/sweeps/<job>-TP8-2x4-cpulog --window i8192
+grep -m1 -E 'b1_i8192_o1' results/sweeps/<job>-TP8-4x2-cpulog/summary.csv   # pass still slow?
+
 cat results/nccl/<job>-4x2-interleave.jsonl     # all-reduce time per layout
 P='Setting affinity|NET/IB : Using|via NET|Ring 00'
 grep -h -E "$P" results/nccl/<job>-4x2-interleave-nccl/*.log
@@ -271,6 +313,12 @@ The GRAPH logs on both topologies also show how much of each ring stays on NVLin
 which the draft gives as the reason 2x4 all-reduces are faster.
 
 **Then:**
+- CPU load: if the server keeps as many cores busy as the loops that slowed
+  `nccl-tests`, or a worker thread shares a core with NCCL's proxy threads (same core in
+  `ran on`, or a narrow `allowed` list), CPU contention is the cause: say so in T7, and
+  test it by giving the server's step more cores (`srun --cpu-bind=none`). If the server
+  keeps few cores busy and NCCL's threads run alone, CPU load stays ruled out. Either way,
+  fix the draft's "busy loops on all 32 cores" if `cores.txt` shows fewer.
 - If the server's layout reproduces 5.6 ms, vary the CPU binding to find the part
   that matters (`srun --cpu-bind=none`, `cores`, `map_ldom`), and give the cause in T7.
 - If it does not, the draft's "unexplained" stands.

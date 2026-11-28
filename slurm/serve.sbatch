@@ -55,6 +55,13 @@ VARIANT=${CG_MAX:+-cg$CG_MAX}${CG_MODE:+-cg${CG_MODE,,}}
 ALGO=${NCCL_ALGO:-}
 ALGO=${ALGO#allreduce:}
 VARIANT+=${T7:+-t7}${NCCL_ALGO:+-nccl${ALGO,,}}${NCCL_MIN_NCHANNELS:+-ch$NCCL_MIN_NCHANNELS}
+# CPU_LOG=1 (PLAN item 4): CPU load per core and per thread on every node during the
+# sweep (benchmarks/cpu_sample.py; analysis/cpu_load.py), with NCCL's threads named.
+if [[ -n ${CPU_LOG:-} ]]; then
+    [[ -n ${SWEEP:-} ]] || { echo "CPU_LOG needs SWEEP"; exit 1; }
+    export NCCL_SET_THREAD_NAME=1
+    VARIANT+=-cpulog
+fi
 if [[ -n ${EPLB:-} ]]; then
     [[ $LAYOUT == TEP8 ]] || { echo "EPLB needs TEP8"; exit 1; }
     # Rebalance every 1000 steps from the last 1000: the first rebalance falls in the
@@ -207,6 +214,13 @@ curl -s "http://$MASTER_ADDR:$PORT/v1/completions" \
     -d "{\"model\": \"$MODEL\", \"prompt\": \"The capital of Switzerland is\", \"max_tokens\": 16, \"temperature\": 0}"
 echo
 
+if [[ -n ${CPU_LOG:-} ]]; then
+    srun --overlap --ntasks-per-node=1 bash -c '
+        sample="$SLURM_SUBMIT_DIR/benchmarks/cpu_sample.py"
+        if command -v python3 >/dev/null; then exec python3 "$sample" "$0"; fi
+        source "$SLURM_SUBMIT_DIR/slurm/env.sh"; vllm_exec python3 "$sample" "$0"' "$SWEEP_OUT" &
+    CPU=$!
+fi
 if [[ -n ${SWEEP:-} ]]; then
     vllm_exec python3 "$SLURM_SUBMIT_DIR/benchmarks/sweep.py" "$SWEEP" --layout "$LAYOUT" \
         --base-url "http://$MASTER_ADDR:$PORT" \
@@ -214,6 +228,7 @@ if [[ -n ${SWEEP:-} ]]; then
         --out "$SWEEP_OUT" ${NSYS:+--profile} ${TORCH_PROFILE:+--profile} \
         || echo "sweep failed"   # still shut the server down below
 fi
+[[ -z ${CPU:-} ]] || kill $CPU 2>/dev/null || true
 
 log_node_sharing "$ENV_OUT"
 
