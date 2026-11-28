@@ -55,7 +55,7 @@ VARIANT=${CG_MAX:+-cg$CG_MAX}${CG_MODE:+-cg${CG_MODE,,}}
 ALGO=${NCCL_ALGO:-}
 ALGO=${ALGO#allreduce:}
 VARIANT+=${T7:+-t7}${NCCL_ALGO:+-nccl${ALGO,,}}${NCCL_MIN_NCHANNELS:+-ch$NCCL_MIN_NCHANNELS}
-# CPU_LOG=1 (PLAN item 4): CPU load per core and per thread on every node during the
+# CPU_LOG=1 (PLAN item 3): CPU load per core and per thread on every node during the
 # sweep (benchmarks/cpu_sample.py; analysis/cpu_load.py), with NCCL's threads named.
 if [[ -n ${CPU_LOG:-} ]]; then
     [[ -n ${SWEEP:-} ]] || { echo "CPU_LOG needs SWEEP"; exit 1; }
@@ -69,7 +69,7 @@ if [[ -n ${EPLB:-} ]]; then
     PAR+=" --enable-eplb --eplb-config {\"window_size\":1000,\"step_interval\":1000,\"num_redundant_experts\":${EPLB_REDUNDANT:-0},\"log_balancedness\":true,\"log_balancedness_interval\":100}"
     VARIANT+=-eplb${EPLB_REDUNDANT:+$EPLB_REDUNDANT}
 fi
-# Stall test (PLAN item 2, SWEEP=stall): which kernel compiles the first time a shape occurs.
+# Stall test (SWEEP=stall; report, Limitations): which kernel compiles the first time a shape occurs.
 #   COLD_CACHE=1      every compile and autotune cache starts empty, in
 #                     $PROJECT_SCRATCH/jit-cache/<this job> (suffix -cold)
 #   CACHE_FROM=<job>  starts from the caches that COLD_CACHE job left (suffix -warm)

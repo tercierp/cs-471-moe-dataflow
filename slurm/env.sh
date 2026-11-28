@@ -30,7 +30,7 @@ if [[ -n ${SLURM_JOB_ID:-} ]]; then
     export FLASHINFER_WORKSPACE_BASE=/tmp/$USER-flashinfer-$SLURM_JOB_ID
 fi
 
-# JIT_CACHE (set by serve.sbatch for COLD_CACHE and CACHE_FROM, PLAN item 2): every
+# JIT_CACHE (set by serve.sbatch for COLD_CACHE and CACHE_FROM, the stall test): every
 # compile and autotune cache in one directory on scratch instead of the defaults under
 # $HOME, so a job can start with none of them, or with exactly those of an earlier job.
 # FlashInfer's stays node-local (above) and is seeded from $JIT_CACHE/flashinfer.

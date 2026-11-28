@@ -12,7 +12,7 @@ warm-ups), orders the steps by engine step index (one counter per server), and p
                           how many repeated one, and how many of each stalled
 
 A stall only on first sizes, with later steps of the same size at the usual time, points
-to a one-time compile or autotune (report, Limitations; PLAN item 2).
+to a one-time compile or autotune (report, Limitations).
 
 With --log, also prints the server log lines just before each stalled step's Iteration
 line, without the other Iteration lines: vLLM logs a step when it ends, so whatever was

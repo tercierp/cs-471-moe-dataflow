@@ -65,8 +65,13 @@ if [[ $step == prompts || $step == all ]]; then
     elif [[ ! -f $SIF ]]; then
         echo "prompts need the image: rerun 'bash slurm/setup.sh prompts' once it is built"
     else
-        "$HF" download nvidia/SPEED-Bench --repo-type dataset --revision "$SPEED_BENCH_REVISION" \
-            --include "throughput_1k/*" "throughput_8k/*" "throughput_32k/*"
+        # The pinned huggingface_hub's Python API: the CLI's --include takes one pattern
+        # per flag, and extra patterns become file names (only those splits download).
+        "$PROJECT_SCRATCH/venv/bin/python" -c "
+from huggingface_hub import snapshot_download
+print(snapshot_download('nvidia/SPEED-Bench', repo_type='dataset', revision='$SPEED_BENCH_REVISION',
+                        allow_patterns=['throughput_1k/*', 'throughput_8k/*', 'throughput_32k/*']))"
+        ls "$HF_HOME/hub/datasets--nvidia--SPEED-Bench/snapshots/$SPEED_BENCH_REVISION/"*/
         missing=$(PYTHONPATH=$pylib vllm_exec python3 -c "
 import importlib.util
 need = {'pandas': 'pandas>=2.2,<3', 'pyarrow': 'pyarrow', 'dateutil': 'python-dateutil',

@@ -17,7 +17,7 @@ Runs without a node list are kept and printed too.
 A point of a run is left out if one of its measured steps took over STALL_MS: an engine
 stall, the first time the server meets a step size (about 10 s where steps otherwise take
 under 2 s; no step falls between 2 and 9 s). With an empty compile cache the same sizes
-stall, and with a warm one they do not (PLAN item 2), so a stall measures a one-time compile,
+stall, and with a warm one they do not (report, Limitations), so a stall measures a one-time compile,
 not serving. One stall cuts a run's throughput by 18-55%. stalls.csv lists them; more
 runs replace them.
 

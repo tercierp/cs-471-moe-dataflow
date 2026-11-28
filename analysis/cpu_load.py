@@ -1,4 +1,4 @@
-"""CPU load per node while each measured run or probe condition ran (PLAN item 4).
+"""CPU load per node while each measured run or probe condition ran (PLAN item 3).
 
     python3 analysis/cpu_load.py results/sweeps/<job>-<layout>-<NxG>-cpulog   # CPU_LOG=1 serve run
     python3 analysis/cpu_load.py results/nccl/<job>-4x2-t7                    # ar_probe run

@@ -180,7 +180,8 @@
     \vspace{3mm}
     TP8 leads by 6-9\% at small batches and ties elsewhere. TEP8 waits for the GPU with the most active
     experts, 2.6$\times$ the mean at batch 1: exactly what random routing gives, so \textbf{vLLM's expert
-    load balancer cannot help} (+1-2\%).
+    load balancer cannot help} (+1-2\%). Runs with an engine stall are left out: the first step of a new
+    size can wait 10\,s for DeepGEMM to compile a kernel, cutting that run's throughput by 18-55\%.
 
     \vspace{3mm}
     \verdict{H2 does not hold: topology matters far more than layout.}
