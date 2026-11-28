@@ -5,13 +5,14 @@ bandwidth ceilings of the roofline.
     python3 analysis/repeat_stats.py
 
 Prints, per quantity, the number of runs, the median, the min-max range and the jobs.
-Reads only tracked result files, so it runs anywhere.
+Reads only tracked result files, so it runs anywhere. vLLM runs count only with full
+DeepGEMM warm-up (analysis/run_filter.py).
 
     EPLB         median decode step (random tokens) at each T5 point: TP8 and TEP8 from the T5
-                 jobs (<job>-<layout>-2x4 with real-prompt rows), and TEP8 with EPLB (-eplb)
-                 and with 16 replicated experts (-eplb16).
+                 jobs (<job>-<layout>-2x4, sweep t5), and TEP8 with EPLB (-eplb) and with 16
+                 replicated experts (-eplb16).
     T7 server    all-reduce transfer per 8192-token pass of TP8 on 4x2 (trace_summary.csv), per
-                 NCCL setting: default (-torchprof, -t7-torchprof), Ring, Tree, 8 channels.
+                 NCCL setting: default (-t7-torchprof), Ring, Tree, 8 channels.
                  The mean per all-reduce is the pass over its 90 all-reduces of 64 MiB (the
                  91st, of the embedding, is small). The draft's per-all-reduce times are
                  medians over the kernels in the raw traces, so they differ slightly.
@@ -28,6 +29,8 @@ import re
 import statistics
 from collections import defaultdict
 from pathlib import Path
+
+from run_filter import measured
 
 REPO = Path(__file__).resolve().parents[1]
 SWEEPS = REPO / "results/sweeps"
@@ -75,18 +78,10 @@ def eplb():
     print("T6 EPLB: median decode step, random tokens, 2x4")
     groups = defaultdict(list)  # name -> run folders
     for run in sorted(SWEEPS.glob("*-*-2x4")):
-        layout = run.name.split("-")[1]
-        # T5 jobs, by their real-prompt rows in any status: in 5090913 and 5090914 those
-        # failed (no prompt files on that user's scratch), but the random rows are valid.
-        summary = run / "summary.csv"
-        if not summary.exists():
-            continue
-        with summary.open() as f:
-            t5 = any(r.get("text") == "speed" for r in csv.DictReader(f))
-        if t5:
-            groups[f"{layout}, no EPLB (T5)"].append(run)
+        if measured(run, "t5"):
+            groups[f"{run.name.split('-')[1]}, no EPLB (T5)"].append(run)
     for suffix, name in [("-eplb", "TEP8, EPLB"), ("-eplb16", "TEP8, EPLB + 16 replicas")]:
-        groups[name] = sorted(SWEEPS.glob(f"*-TEP8-2x4{suffix}"))
+        groups[name] = [run for run in sorted(SWEEPS.glob(f"*-TEP8-2x4{suffix}")) if measured(run, "t5")]
     for batch, inp in T5_POINTS:
         print(f" b{batch}_i{inp}_o128")
         for name in ["TP8, no EPLB (T5)", "TEP8, no EPLB (T5)", "TEP8, EPLB", "TEP8, EPLB + 16 replicas"]:
@@ -103,6 +98,9 @@ def t7_server():
     print("T7 server: TP8 4x2, all-reduce transfer of an 8192-token pass (traces)")
     settings = defaultdict(dict)
     for summary in sorted(SWEEPS.glob("*-TP8-4x2*-torchprof/trace_summary.csv")):
+        # T7 jobs only (-t7): a T2 trace of the same configuration would be a fourth default run.
+        if "-t7" not in summary.parent.name or not measured(summary.parent, "trace"):
+            continue
         name = summary.parent.name
         setting = ("Ring" if "-ncclring" in name else "Tree" if "-nccltree" in name
                    else "8 channels" if "-ch8" in name else "default")

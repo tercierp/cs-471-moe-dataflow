@@ -55,7 +55,7 @@ VARIANT=${CG_MAX:+-cg$CG_MAX}${CG_MODE:+-cg${CG_MODE,,}}
 ALGO=${NCCL_ALGO:-}
 ALGO=${ALGO#allreduce:}
 VARIANT+=${T7:+-t7}${NCCL_ALGO:+-nccl${ALGO,,}}${NCCL_MIN_NCHANNELS:+-ch$NCCL_MIN_NCHANNELS}
-# CPU_LOG=1 (PLAN item 2): CPU load per core and per thread on every node during the
+# CPU_LOG=1 (PLAN item 3): CPU load per core and per thread on every node during the
 # sweep (benchmarks/cpu_sample.py; analysis/cpu_load.py), with NCCL's threads named.
 if [[ -n ${CPU_LOG:-} ]]; then
     [[ -n ${SWEEP:-} ]] || { echo "CPU_LOG needs SWEEP"; exit 1; }
@@ -124,6 +124,11 @@ fi
 export VLLM_ALLREDUCE_USE_FLASHINFER=0
 export VLLM_ALLREDUCE_USE_SYMM_MEM=0
 export VLLM_ENGINE_READY_TIMEOUT_S=3600
+# DeepGEMM compiles each FP8 GEMM kernel on first use, its tile configuration chosen by
+# the step's token count. The default warm-up (relax) builds only some, so the first step
+# of a new size could stall about 10 s, in some runs and not others (report, Limitations).
+# full builds every token count up to the step limit, for every weight shape, at startup.
+export VLLM_DEEP_GEMM_WARMUP=${VLLM_DEEP_GEMM_WARMUP:-full}
 export HF_HUB_OFFLINE=1
 export NCCL_DEBUG=${NCCL_DEBUG:-INFO}
 
@@ -154,6 +159,8 @@ fi
 ENV_OUT=$SLURM_SUBMIT_DIR/logs/$SLURM_JOB_NAME-$SLURM_JOB_ID.env.txt
 [[ -n ${SWEEP:-} ]] && ENV_OUT=$SWEEP_OUT/env.txt
 log_job_env "$ENV_OUT"
+# The analysis counts only runs with full warm-up, and T4 only t4 sweeps (analysis/run_filter.py).
+echo "sweep=${SWEEP:-} deep_gemm_warmup=$VLLM_DEEP_GEMM_WARMUP" >> "$ENV_OUT"
 if [[ -n ${SWEEP:-} ]]; then
     mkdir -p "$SWEEP_OUT"
     # GPU activity on every node for the whole job, 1 s samples. NVML GPM needs no

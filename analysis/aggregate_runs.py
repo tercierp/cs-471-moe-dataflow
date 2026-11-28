@@ -8,18 +8,18 @@ Writes to the sweeps directory:
     stalls.csv        the points left out for an engine stall: job, configuration, point,
                       and each stalled step (index, tokens, ms)
 
-Only real timings count: folders named <job>-<layout>-<NxG> (so not -router runs,
-which are eager), points with status ok, and random-token rows (T5 jobs run every
-point with random tokens and then real prompts; their random rows count as runs). Runs on a node in EXCLUDED_NODES are
-left out, using the node list in the run's env.txt, and the script prints which.
-Runs without a node list are kept and printed too.
+Only T4 runs with full DeepGEMM warm-up count (analysis/run_filter.py): folders named
+<job>-<layout>-<NxG> (so not -router runs, which are eager, nor interventions) whose
+env.txt records sweep=t4 and deep_gemm_warmup=full, and their points with status ok. T5
+and preliminary jobs measure some of the same points but are not T4 runs. Every point
+should then have RUNS_PER_POINT runs per configuration; the script prints any that does
+not. Runs on a node in EXCLUDED_NODES are left out, using the node list in the run's
+env.txt, and the script prints which. Runs without a node list are kept and printed too.
 
-A point of a run is left out if one of its measured steps took over STALL_MS: an engine
-stall, the first time the server meets a step size (about 10 s where steps otherwise take
-under 2 s; no step falls between 2 and 9 s). With an empty compile cache the same sizes
-stall, and with a warm one they do not (report, Limitations), so a stall measures a one-time compile,
-not serving. One stall cuts a run's throughput by 18-55%. stalls.csv lists them; more
-runs replace them.
+An engine step over STALL_MS is an error. Without full warm-up, the first step of a new
+size could stall about 10 s while DeepGEMM compiled a kernel (no step fell between 2 and
+9 s; report, Limitations). With it, a stall means the warm-up missed a kernel: the point
+is left out, listed in stalls.csv, and the script exits with status 1 after writing.
 
 A run is the unit of repetition: steps inside one job share a boot and a set of
 nodes, so they are not independent. Each job gives one value per metric (its
@@ -46,6 +46,8 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
+from run_filter import measured
+
 REPO = Path(__file__).resolve().parents[1]
 RUN_DIR = re.compile(r"(\d+)-(\w+)-(\d+x\d+)$")
 RATES = {"output_tokens_per_s"}
@@ -56,6 +58,7 @@ NODE_LIST = re.compile(r"\bnodes=([a-z]+)\[?([\d,-]+)\]?")
 # gap grows with message size. Spotted after the runs; its links report full speed.
 EXCLUDED_NODES = {"kh026"}
 STALL_MS = 5000
+RUNS_PER_POINT = 5
 
 
 def run_nodes(sweep):
@@ -102,12 +105,15 @@ def run_metrics(sweep, row):
 
 def collect(sweeps_dir):
     """{(layout, topology, batch, input, output, metric): {job: value}}, skipped points, excluded and
-    unknown-node jobs, stalled points."""
-    values, skipped, excluded, unknown, stalled = defaultdict(dict), 0, {}, [], []
+    unknown-node jobs, stalled points, and the number of runs left out for not being warm-up T4 runs."""
+    values, skipped, excluded, unknown, stalled, other = defaultdict(dict), 0, {}, [], [], 0
     for sweep in sorted(p for p in sweeps_dir.iterdir() if p.is_dir()):
         name = RUN_DIR.match(sweep.name)
         summary = sweep / "summary.csv"
         if not name or not summary.exists():
+            continue
+        if not measured(sweep, "t4"):
+            other += 1
             continue
         job, layout, topology = name.groups()
         with summary.open() as f:
@@ -135,7 +141,7 @@ def collect(sweeps_dir):
                 continue
             for metric, value in run_metrics(sweep, row).items():
                 values[(*point, metric)][job] = value
-    return values, skipped, excluded, unknown, stalled
+    return values, skipped, excluded, unknown, stalled, other
 
 
 def summarise(values):
@@ -188,16 +194,17 @@ def write(rows, path):
 
 def main():
     sweeps_dir = Path(sys.argv[1]) if len(sys.argv) > 1 else REPO / "results/sweeps"
-    values, skipped, excluded, unknown, stalled = collect(sweeps_dir)
+    values, skipped, excluded, unknown, stalled, other = collect(sweeps_dir)
     rows = summarise(values)
     write(rows, sweeps_dir / "aggregate.csv")
     comparisons = compare(rows)
     write(comparisons, sweeps_dir / "comparisons.csv")
     write(stalled, sweeps_dir / "stalls.csv")
+    print(f"left out {other} runs that are not T4 runs with full warm-up")
     print(f"skipped {skipped} failed points")
-    print(f"left out {len(stalled)} points with an engine stall (steps index:tokens:ms):")
-    for s in stalled:
-        print(f"  {s['job']} {s['layout']} {s['topology']} {s['point']}: {s['steps']}")
+    short = [f"{r['layout']} {r['topology']} b{r['batch']}_i{r['input_len']}_o{r['output_len']} ({r['runs']})"
+             for r in rows if r["metric"] == "ttft_ms" and r["runs"] != RUNS_PER_POINT]
+    print(f"points without {RUNS_PER_POINT} runs: {', '.join(short) or 'none'}")
     print(f"left out {len(excluded)} runs on excluded nodes: "
           + (", ".join(f"{job} ({' '.join(hosts)})" for job, hosts in excluded.items()) or "none"))
     print(f"kept {len(unknown)} runs with no node list: {' '.join(unknown) or 'none'}")
@@ -211,6 +218,12 @@ def main():
         point = f"b{c['batch']}_i{c['input_len']}_o{c['output_len']}"
         print(f"{c['a'] + ' vs ' + c['b']:<23} {point:<16} {c['metric']:<20} {c['ratio_b_over_a']:>5.2f}  {c['verdict']}"
               + (f" (p={c['permutation_p']})" if c["permutation_p"] != "" else ""))
+    if stalled:
+        print(f"\nERROR: {len(stalled)} points of warm-up runs have an engine stall, so the warm-up missed "
+              "a kernel (left out; steps index:tokens:ms):")
+        for s in stalled:
+            print(f"  {s['job']} {s['layout']} {s['topology']} {s['point']}: {s['steps']}")
+        sys.exit(1)
 
 
 if __name__ == "__main__":

@@ -101,7 +101,7 @@
     \begin{tabular}{@{}lp{0.78\linewidth}@{}}
         \textbf{T2} & kernel traces: decode batch 1 and 8, prefill 512 and 8192 tokens \\
         \textbf{T3} & prefill 16-1024 tokens. A prompt joining a decode batch \\
-        \textbf{T4} & batch 1-128 $\times$ input 512-32K, 5-15 runs per point \\
+        \textbf{T4} & batch 1-128 $\times$ input 512-32K, 5 runs per point \\
         \textbf{T5} & real prompts (SPEED-Bench) vs random tokens, same server \\
         \textbf{T6} & fixes: CUDA graphs to 1024 tokens, expert load balancing \\
         \textbf{T7} & 4-node all-reduce: NCCL settings, CPU and GPU load \\
@@ -109,6 +109,11 @@
 
     \vspace{4mm}
     269 GPU-hours, 129 jobs, both layouts on both topologies.
+
+    \vspace{4mm}
+    \textbf{Every server compiles all its FP8 kernels at startup.} Otherwise the first step of a
+    new size can wait 10\,s while DeepGEMM compiles one, in some runs and not others, cutting that
+    run's throughput by 18-55\%.
 }
 
 % column 2
@@ -181,8 +186,7 @@
     \vspace{3mm}
     TP8 leads by 6-8\% at small batches and ties elsewhere. TEP8 waits for the GPU with the most active
     experts, 2.6$\times$ the mean at batch 1: exactly what random routing gives, so \textbf{vLLM's expert
-    load balancer cannot help} (up to +2\%). Runs with an engine stall are left out: the first step of a new
-    size can wait 10\,s for DeepGEMM to compile a kernel, cutting that run's throughput by 18-55\%. Compiling every kernel at startup removes them.
+    load balancer cannot help} (up to +2\%).
 
     \vspace{3mm}
     \verdict{H2 does not hold: topology matters far more than layout.}

@@ -32,6 +32,8 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
+from run_filter import measured  # noqa: E402
+
 REPO = Path(__file__).resolve().parents[1]
 OUT = REPO / "submisisons/figures"
 SWEEPS = REPO / "results/sweeps"
@@ -305,7 +307,8 @@ def t4_winner():
 
 # T3 and T6 runs are found by folder name: every <job>-TP8-2x4<suffix> folder with a
 # colocate.csv ran the T3 set, with vLLM's default settings (no suffix, the T3 runs) or a
-# T6 setting (serve.sbatch's CG_MAX and CG_MODE suffixes).
+# T6 setting (serve.sbatch's CG_MAX and CG_MODE suffixes). Only runs with full DeepGEMM
+# warm-up count (run_filter.py).
 T3_CONFIG = "TP8-2x4"
 T6_SETTINGS = [("default", "", "#555555"),
                ("CUDA graphs to 1024 tokens", "-cg1024", "#4C72B0"),
@@ -326,7 +329,8 @@ def prefill_ms(run, tokens):
 
 def t3_runs(suffix=""):
     """Run folders that ran the T3 set (standalone prefills and colocate.csv) with one setting."""
-    return sorted(p for p in SWEEPS.glob(f"*-{T3_CONFIG}{suffix}") if (p / "colocate.csv").exists())
+    return sorted(p for p in SWEEPS.glob(f"*-{T3_CONFIG}{suffix}")
+                  if (p / "colocate.csv").exists() and measured(p, "t3"))
 
 
 def t3_data(runs):

@@ -22,6 +22,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib.patches import FancyBboxPatch, Rectangle  # noqa: E402
 
+from run_filter import measured  # noqa: E402
+
 REPO = Path(__file__).resolve().parents[1]
 OUT = REPO / "submisisons/figures"
 SWEEPS = REPO / "results/sweeps"
@@ -152,13 +154,12 @@ def topology():
 
 def t5_jobs():
     """T5 timing jobs per layout (random then real text per point, same server): 2x4 runs
-    without a suffix whose summary.csv has real-prompt rows."""
+    without a suffix, of the t5 set, with full DeepGEMM warm-up (run_filter.py)."""
     jobs = {"TP8": [], "TEP8": []}
     for summary in sorted(SWEEPS.glob("*-*-2x4/summary.csv")):
         layout = summary.parent.name.split("-")[1]
-        with summary.open() as f:
-            if layout in jobs and any(r.get("text") == "speed" and r["status"] == "ok" for r in csv.DictReader(f)):
-                jobs[layout].append(summary.parent.name)
+        if layout in jobs and measured(summary.parent, "t5"):
+            jobs[layout].append(summary.parent.name)
     return jobs
 
 

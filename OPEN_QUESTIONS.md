@@ -6,7 +6,7 @@ we test each one.
 
 ## Unexplained results
 
-### 1. The server's all-reduces on 4x2 are 21-31% slower than in isolation (PLAN 2)
+### 1. The server's all-reduces on 4x2 are 21-31% slower than in isolation (PLAN 3)
 
 - In an 8192-token pass on 4x2, all-reduce transfer takes 496-518 ms in the traces.
   The model gives 395-411 ms from the 5 `nccl-tests` runs that had their nodes to
@@ -18,7 +18,7 @@ we test each one.
   allocated, other jobs on the nodes.
 - Not ruled out: busy CPUs. 32 busy loops per node slowed `nccl-tests` to 4.8-5.9 ms in
   4 of 5 runs, up to the server's time. Which cores the loops ran on was not recorded
-  (PLAN 2).
+  (PLAN 3).
 - Untested: the process layout. All isolated tests start one SLURM task per GPU; the
   server starts one task per node and vLLM spawns the workers.
 
@@ -28,13 +28,13 @@ we test each one.
   its size in its job: 16 of 1,073 new mixed sizes over 256 tokens, 0 of 20,011 repeats.
 - Cause: DeepGEMM compiles a kernel just in time for a token count that needs a new tile
   configuration. With empty caches the same sizes took 2 s; with the caches filled, none.
-- The T4 and T5 results leave out every point of a run with a step over 5 s
-  (`results/sweeps/stalls.csv`).
-- `VLLM_DEEP_GEMM_WARMUP=full` builds the kernels for all 32,768 token counts at
-  startup (default: 967). The 5 T4 reruns with it: 0 of 166 new sizes stalled.
+- `VLLM_DEEP_GEMM_WARMUP=full` builds the kernels for every token count up to 8192, for
+  each weight shape, at startup (32,768 warm-up calls; default: 967). The 5 T4 reruns
+  with it: 0 of 166 new sizes stalled. Every serve job now uses it, and the report uses
+  only these runs (PLAN 1).
 - Still unexplained: 10 s with the default cache locations against 2 s on scratch.
 
-### 3. TTFT 7-11% shorter with real prompts at 32K inputs (PLAN 3)
+### 3. TTFT 7-11% shorter with real prompts at 32K inputs (PLAN 4)
 
 - Batch 8, 32K inputs, 2x4, all six T5 jobs. Mean TTFT is 5-8% shorter too.
 - Same GPU work with both texts:
@@ -45,14 +45,14 @@ we test each one.
 - Only the order in which requests get their first token differs. Untraced, because
   per-request times were not saved.
 
-### 4. Why 2x4 all-reduces are faster than 4x2 (PLAN 2, side result)
+### 4. Why 2x4 all-reduces are faster than 4x2 (PLAN 3, side result)
 
 The draft says "more of each all-reduce stays on NVLink". Plausible, but untested.
 NCCL's GRAPH log on both topologies would show the rings and the NIC of each channel.
 
 ## Weak evidence
 
-### 5. Too few runs: answered (report, all sections)
+### 5. Too few runs: enough now, but on mixed settings (PLAN 1)
 
 | Experiment | Runs |
 |---|---|
@@ -74,8 +74,8 @@ HBM bandwidth needs no repeat: 2280-2282 GB/s over 81 jobs.
 ### 6. Not measured
 
 - **Decode at batch 32 and 128** was not traced. Its breakdown is inferred from step
-  times (PLAN 1).
-- **1024 output tokens** were not run. T4 uses 128 only (PLAN 4).
+  times (PLAN 2).
+- **1024 output tokens** were not run. T4 uses 128 only (PLAN 5).
 - **Real prompts** cover 5 points on 2x4, from one benchmark.
 
 ## Data notes

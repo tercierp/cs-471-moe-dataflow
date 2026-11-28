@@ -188,9 +188,9 @@ sbatch --nodes=4 --ntasks-per-node=2 --gres=gpu:2 slurm/comm_baseline.sbatch   #
 # Sweeps (results/sweeps/); SWEEP is smoke, grid, prefill or all
 SWEEP=smoke sbatch slurm/serve.sbatch TP8
 SWEEP=grid sbatch --time=06:00:00 slurm/serve.sbatch TP8
-# Build every DeepGEMM kernel at startup: otherwise the first step of a new size can
-# stall about 10 s while one compiles (report, Limitations)
-VLLM_DEEP_GEMM_WARMUP=full SWEEP=t4 sbatch --time=02:00:00 slurm/serve.sbatch TP8
+# Every job builds all DeepGEMM kernels at startup (VLLM_DEEP_GEMM_WARMUP=full, the
+# default in serve.sbatch): otherwise the first step of a new size can stall about 10 s
+# while one compiles (report, Limitations). The analysis counts only these runs.
 
 # Expert routing (results/sweeps/<job>-<layout>-<NxG>-router/). The server runs
 # eagerly so that Python hooks fire on every step: its timings are not valid.
