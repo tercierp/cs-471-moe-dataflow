@@ -61,7 +61,7 @@
     \keynum{+315\,ms}{4 nodes instead of 2, per 8192-token\\prefill: all of it all-reduce transfer}\hfill
     \keynum{3-4$\times$}{longer decode step when a 16-token\\prompt joins: it leaves the CUDA graph}\hfill
     \keynum{+10\%}{decode step with real prompts:\\exactly the extra experts they read}\hfill
-    \keynum{41\%}{throughput lost on 4 half nodes,\\while TP8 vs TEP8 moves it under 9\%}
+    \keynum{40\%}{throughput lost on 4 half nodes,\\while TP8 vs TEP8 moves it under 9\%}
 }
 
 \begin{columns}
@@ -92,7 +92,7 @@
         \[ t_\text{step} = t_\text{comp} + t_\text{comm} + t_\text{wait} + t_\text{idle} \]
         transfer = the fastest GPU's time in each all-reduce. The rest is waiting.
         \item \textbf{Roofline} from the checkpoint's weight shapes, with measured
-        $P = 1.40$\,PFLOP/s (FP8) and $B = 2.28$\,TB/s.
+        $P = 1.45$\,PFLOP/s (FP8) and $B = 2.28$\,TB/s.
         \item \textbf{All-reduce model} from \texttt{nccl-tests} at each message size.
     \end{itemize}
 }
@@ -101,7 +101,7 @@
     \begin{tabular}{@{}lp{0.78\linewidth}@{}}
         \textbf{T2} & kernel traces: decode batch 1 and 8, prefill 512 and 8192 tokens \\
         \textbf{T3} & prefill 16-1024 tokens. A prompt joining a decode batch \\
-        \textbf{T4} & batch 1-128 $\times$ input 512-32K, 2-5 runs per point \\
+        \textbf{T4} & batch 1-128 $\times$ input 512-32K, 5-15 runs per point \\
         \textbf{T5} & real prompts (SPEED-Bench) vs random tokens, same server \\
         \textbf{T6} & fixes: CUDA graphs to 1024 tokens, expert load balancing \\
         \textbf{T7} & 4-node all-reduce: NCCL settings, CPU and GPU load \\
@@ -122,7 +122,7 @@
 
     \vspace{4mm}
     \begin{minipage}[t]{0.48\linewidth}
-        \textbf{Decode} sits at 1-9 FLOP/B, two orders below the ridge (614). Routed experts are only
+        \textbf{Decode} sits at 1-9 FLOP/B, two orders below the ridge (637). Routed experts are only
         1.3 of 10\,ms at batch 1.
     \end{minipage}\hfill
     \begin{minipage}[t]{0.48\linewidth}
@@ -138,7 +138,7 @@
     \includegraphics[width=\linewidth]{t6.pdf}
 
     \vspace{4mm}
-    By default vLLM stops replaying CUDA graphs at 256 tokens: past it, a pass jumps by 78\,ms of CPU
+    By default vLLM stops replaying CUDA graphs at 256 tokens: past it, a pass jumps by 67\,ms of CPU
     kernel launches. \textbf{Capturing graphs to 1024 tokens nearly halves it} (129 $\to$ 74\,ms at 512) for 8\%
     of the KV cache. A 16-token prompt joining decode still adds 26-31\,ms: attention runs outside the
     graph, and this model's attention backend cannot graph mixed steps (red: no graphs at all).
@@ -161,9 +161,10 @@
     \includegraphics[width=\linewidth]{p_topology.pdf}
 
     \vspace{3mm}
-    Compute and waiting do not move. Our model is exact on two nodes but 24-29\% short on four: large
-    all-reduces run 25\% slower inside the server than alone. NCCL settings, CPU load,
-    alternating with compute and memory pressure do not explain it (T7).
+    Compute and waiting do not move. Our model is exact on two nodes but 21-31\% short on four: large
+    all-reduces run 25\% slower inside the server than alone. NCCL settings, alternating
+    with compute and memory pressure do not explain it. Only busy loops on every CPU core
+    slow an isolated all-reduce as much (T7).
 }
 
 \block{Real prompts cost exactly their extra expert reads}{
@@ -178,10 +179,10 @@
     \includegraphics[width=\linewidth]{t4_winner.pdf}
 
     \vspace{3mm}
-    TP8 leads by 6-9\% at small batches and ties elsewhere. TEP8 waits for the GPU with the most active
+    TP8 leads by 6-8\% at small batches and ties elsewhere. TEP8 waits for the GPU with the most active
     experts, 2.6$\times$ the mean at batch 1: exactly what random routing gives, so \textbf{vLLM's expert
-    load balancer cannot help} (+1-2\%). Runs with an engine stall are left out: the first step of a new
-    size can wait 10\,s for DeepGEMM to compile a kernel, cutting that run's throughput by 18-55\%.
+    load balancer cannot help} (up to +2\%). Runs with an engine stall are left out: the first step of a new
+    size can wait 10\,s for DeepGEMM to compile a kernel, cutting that run's throughput by 18-55\%. Compiling every kernel at startup removes them.
 
     \vspace{3mm}
     \verdict{H2 does not hold: topology matters far more than layout.}

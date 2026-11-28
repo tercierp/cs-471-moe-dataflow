@@ -1,17 +1,16 @@
 # Plan for the final report
 
 Paul's T2-T7 runs and the draft in `submisisons/final_report_draft.tex` cover the
-original plan. This is what is left, in the order we do it: 1 first, 5 last. Each item
+original plan. This is what is left, in the order we do it: 1 first, 4 last. Each item
 ends with what to update in the draft. [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) has the
 background.
 
 | # | Item | Status | Jobs left |
 |---|---|---|---|
-| 1 | Repeat runs: at least 3 runs everywhere, 5 for the T4 grid | 36 jobs ran; reruns for stalls and T5 prompts | 7 |
-| 2 | Decode traces at batch 32 and 128 | Code: two lines | 4 |
-| 3 | 4x2 all-reduce in the server's process layout | CPU-load code written; layout code not | 7 |
-| 4 | TTFT order with real prompts at 32K | Code: small | 2 |
-| 5 | 1024 output tokens (optional) | Code: one line | 2-6 |
+| 1 | Decode traces at batch 32 and 128 | Code: two lines | 4 |
+| 2 | 4x2 all-reduce in the server's process layout | CPU-load code written; layout code not | 7 |
+| 3 | TTFT order with real prompts at 32K | Code: small | 2 |
+| 4 | 1024 output tokens (optional) | Code: one line | 2-6 |
 
 ## Setup
 
@@ -34,71 +33,7 @@ used() { grep -m1 -ho 'nodes=kh[^ ]*' results/sweeps/*-"$1"/env.txt | sed 's/^no
 - Running analysis locally needs `matplotlib` for `analysis/figures.py`. Trace and
   routing analysis runs on Kuma, where the traces live on scratch.
 
-## 1. Repeat runs
-
-**Settles:** the error bars (EPLB's 1-2%, T7's Ring, Tree and 8-channel differences,
-TP8's lead in the T4 grid).
-
-**Done (Nov 28):** all 36 jobs: T4 grid (12), T5 (2), T3 and T6 graphs (4), EPLB (4), T7
-server (7) and probes (5), GEMM ceiling (2). `repeat_stats.py`, `aggregate.csv` and the
-T3, T4 and T6 figures are up to date with them. Three things are left:
-- *Stalls.* 8 points in 6 TP8 jobs contain an engine stall (about 10.3 s), including 4 of
-  the 8 TP8 2x4 runs at b128_i512. `aggregate_runs.py` leaves a point out when one of its
-  steps exceeds 5 s and lists it in `results/sweeps/stalls.csv` (the report's Limitations
-  documents them). Three TP8 cells keep 4 stall-free runs: b128_i512 on both topologies
-  and b32_i4096 on 4x2.
-- *Real prompts.* Every real-prompt point failed in the 2 new T5 jobs and the 4 EPLB jobs:
-  the prompt files and pandas were only on Paul's scratch. Their random-token rows are
-  valid and count (T4 runs, EPLB baseline). Real-text results stay at 2 runs per layout.
-- Both new GEMM ceiling runs landed on kh054, so the ceiling covers two GPUs, not three.
-
-**Still to run:**
-
-The stalls are DeepGEMM compiling a kernel on first use (report, Limitations). The image's vLLM can
-compile them all at startup instead: `VLLM_DEEP_GEMM_WARMUP=full`, where the default
-`relax` (checked in `envs.py`) picks shapes by a heuristic without guarantee. This changes
-when kernels compile, not which kernels run, so the reruns stay comparable with the other
-runs. The first start compiles more, so allow 90 min. A stall in these runs would mean
-the warm-up misses kernels, which the report should then say.
-
-```bash
-# T4: stall-free TP8 runs; half of the TP8 2x4 runs stalled at b128_i512, so 3 there (5)
-W="VLLM_DEEP_GEMM_WARMUP=full STARTUP_TIMEOUT=5400"
-for i in 1 2 3; do env $W SWEEP=t4 sbatch --time=02:00:00 $E slurm/serve.sbatch TP8; done
-for i in 1 2; do env $W SWEEP=t4 sbatch --time=02:00:00 $E $Q4 slurm/serve.sbatch TP8; done
-
-# T5: our own prompt files, once, on the login node (downloads SPEED-Bench at the
-# revision pinned in scratch.lock; if the dataset is gated, `hf auth login` first)
-bash slurm/setup.sh prompts
-for L in TP8 TEP8; do SWEEP=t5 sbatch $E slurm/serve.sbatch $L; done          # (2)
-```
-
-The prompt files match Paul's without comparing them: SPEED-Bench has not changed since
-Nov 4 (v1.1, now pinned), Paul cut his prompts on Nov 23, and the image, the tokenizer
-revision and the script are the same. A check for free: the new runs' real-minus-random
-decode steps should fall in the ranges of Table T5.
-
-**Analyse:**
-
-```bash
-# on Kuma, after the jobs
-git add results && git commit -m "data: stall-free reruns and T5" && git push
-# locally
-git pull && python3 analysis/aggregate_runs.py      # stalls.csv: does a cell still need a run?
-python3 analysis/repeat_stats.py                      # EPLB baseline, T7, ceilings
-python3 analysis/poster_figures.py
-# figures.py stops at the roofline locally (the checkpoint is on Kuma): the other figures
-cd analysis && python3 -c "import figures; figures.t4(); figures.t4_winner(); figures.t3(); figures.t6()"; cd ..
-# on Kuma: python3 analysis/figures.py, for the roofline with P = 1.45 PFLOP/s
-```
-
-**Then:** one pass over the report, poster and README with every item-1 number: the T4
-section and its run counts, T3/T6, EPLB (3 runs each; 16 replicas crashed at 32K in all
-three), T7 (model 395-411 ms, gap 24-31%, Tree, 8 channels, busy CPU), the ceilings
-(P = 1.45, ridge 637) and Table T5. In `poster_figures.py`, update the roofline's
-hard-coded P and `MODEL_MS`.
-
-## 2. Decode traces at batch 32 and 128
+## 1. Decode traces at batch 32 and 128
 
 **Settles:** H1 for decode at every batch we test, measured rather than inferred from
 step times, and TEP8's waiting at large batches. Removes a limitation.
@@ -134,10 +69,10 @@ git pull && python3 analysis/figures.py
 **Then:** the breakdown and roofline figures, and the H1 text. Drop the "decode traces
 at batch 32 and 128 were left out" limitation.
 
-## 3. 4x2 all-reduce in the server's process layout
+## 2. 4x2 all-reduce in the server's process layout
 
 **Settles:** why the server's 64 MiB all-reduces on 4x2 take 5.6 ms against
-4.4-4.5 ms in most isolated tests (24-31% more per pass).
+4.4-4.5 ms in most isolated tests (21-31% more per pass).
 - T7 ruled out: NCCL's settings, alternation with compute, vLLM's NCCL wrapper, memory
   pressure.
 - Busy CPUs are back in. With 32 busy loops per node, `nccl-tests` took 4.79-5.90 ms per
@@ -217,13 +152,13 @@ which the draft gives as the reason 2x4 all-reduces are faster.
   `nccl-tests`, or a worker thread shares a core with NCCL's proxy threads (same core in
   `ran on`, or a narrow `allowed` list), CPU contention is the cause: say so in T7, and
   test it by giving the server's step more cores (`srun --cpu-bind=none`). If the server
-  keeps few cores busy and NCCL's threads run alone, CPU load stays ruled out. Either way,
+  keeps few cores busy and NCCL's threads run alone, CPU load is ruled out. Either way,
   fix the draft's "busy loops on all 32 cores" if `cores.txt` shows fewer.
 - If the server's layout reproduces 5.6 ms, vary the CPU binding to find the part
   that matters (`srun --cpu-bind=none`, `cores`, `map_ldom`), and give the cause in T7.
 - If it does not, the draft's "unexplained" stands.
 
-## 4. TTFT order with real prompts at 32K
+## 3. TTFT order with real prompts at 32K
 
 **Settles:** why TTFT is 7-11% shorter with real prompts at batch 8 with 32K inputs.
 The GPU work is the same, and only the order of first tokens differs.
@@ -252,7 +187,7 @@ python3 analysis/ttft_order.py results/sweeps/<job>-TEP8-2x4-ttft
 
 **Then:** say in the T5 paragraph which requests start earlier with real text and why.
 
-## 5. 1024 output tokens (optional)
+## 4. 1024 output tokens (optional)
 
 **Settles:** the "output length" limitation: whether TPOT and TP8's small-batch lead
 hold when decode makes up most of each request.

@@ -28,12 +28,13 @@ SWEEPS = REPO / "results/sweeps"
 BLUE, ORANGE, RED, PINK, GREEN, GREY = "#4C72B0", "#DD8452", "#C44E52", "#F2A6A8", "#55A868", "#AAAAAA"
 
 # All-reduce model (analysis/predict_comm.py) for the 8192-token pass: exact on 2x4. On 4x2,
-# 90 x the 64 MiB all-reduce of the T7 nccl-tests run alone on its nodes (5046932: 4.47-4.54 ms
-# over two repeats); the earlier 4x2 baselines shared nodes or did not record it (report,
-# Section "Topology").
-MODEL_MS = {"2x4": (199.8, 199.8), "4x2": (402.2, 408.9)}
+# 90 x the 64 MiB all-reduce of the T7 nccl-tests runs alone on their nodes (5 runs, 2 repeats
+# each: 4.39-4.57 ms, analysis/repeat_stats.py); the earlier 4x2 baselines shared nodes or did
+# not record it (report, Section "Topology").
+MODEL_MS = {"2x4": (199.8, 199.8), "4x2": (395.0, 411.4)}
 T5_POINTS = [(1, 512), (8, 512), (32, 4096), (128, 512)]
 EXPERT_BYTES, GPUS, HBM_BPS, MOE_LAYERS = 25e6, 8, 2.28e12, 42
+STALL_MS = 5000  # as aggregate_runs.py
 
 plt.rcParams.update({"font.size": 9, "axes.spines.top": False, "axes.spines.right": False,
                      "pdf.fonttype": 42, "figure.dpi": 150})
@@ -161,6 +162,14 @@ def t5_jobs():
     return jobs
 
 
+def stalled(job, row):
+    """Whether one point of a run had an engine step over STALL_MS: left out, as in
+    aggregate_runs.py (report, Limitations)."""
+    tag = "_speed" if row["text"] == "speed" else ""
+    with (SWEEPS / job / f"b{row['batch']}_i{row['input_len']}_o{row['output_len']}{tag}.steps.csv").open() as f:
+        return any(float(s["ms"]) > STALL_MS for s in csv.DictReader(f))
+
+
 def t5_router():
     """The newest routing run that logged real-prompt points."""
     runs = [p.parent.name for p in sorted(SWEEPS.glob("*-router/router_summary.csv")) if "_speed" in p.read_text()]
@@ -186,6 +195,8 @@ def t5():
             for job in t5_jobs_[layout]:
                 s = {(r["batch"], r["input_len"], r["text"]): r for r in csv.DictReader((SWEEPS / job / "summary.csv").open())}
                 rnd, real = s[(str(b), str(i), "random")], s[(str(b), str(i), "speed")]
+                if stalled(job, rnd) or stalled(job, real):
+                    continue
                 deltas.append(float(real["median_decode_step_ms"]) - float(rnd["median_decode_step_ms"]))
             ax.scatter([x + dx] * len(deltas), deltas, s=22, zorder=3, color=BLUE if layout == "TP8" else ORANGE,
                        edgecolor="black", linewidth=0.4, label=f"measured, {layout}" if x == 0 else None)
@@ -207,7 +218,7 @@ def roofline():
     """The report's roofline (roofline.csv) drawn wide, to fill a block's width under the
     breakdown instead of sitting beside text: points labelled in place, legend on the right."""
     from matplotlib.lines import Line2D
-    p, b = 1.40e15, 2.28e12  # measured FP8 GEMM and HBM peaks (figures.peaks)
+    p, b = 1.453e15, 2.282e12  # measured FP8 GEMM and HBM peaks (figures.peaks)
     rows = list(csv.DictReader((OUT / "roofline.csv").open()))
     colors = {"moe": BLUE, "gemm": GREEN}
     markers = {"b1_i512_o128": "o", "b8_i512_o128": "s", "b1_i512_o1": "^", "b1_i8192_o1": "D"}

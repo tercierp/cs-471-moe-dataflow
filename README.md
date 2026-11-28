@@ -153,12 +153,19 @@ they started are not listed. "Preliminary" is `SWEEP=smoke`.
 | 4865786, 4865787, 4865788, 4865790, 4865792 | Prefill: TEP8 2x4 (2), TEP8 4x2, TP8 2x4 (2) | Completed, on kh026; about 2× slower at large prefill | Excluded |
 | 4865758, 4865760, 4865764, 4874530 | Preliminary: TP8 4x2, TEP8 4x2 (3) | Hung at startup until the time limit | None produced |
 | 4865789, 4865791, 4865794, 4874524 | Prefill: TP8 4x2, TEP8 4x2, TEP8 2x4, TP8 2x4 | Hung at startup until the time limit | None produced |
+| 4998264, 5035121, 5035189, 5036924, 5036925, 5090902, 5090905, 5090906, 5109711 | Grid, T3 and T5 | One engine step of 10-11 s in 11 points: DeepGEMM compiling a kernel on first use | Grid and T5 points left out (`results/sweeps/stalls.csv`); the T3 probe enters only through a median of 12 |
+| 5044857 | EPLB with 16 replicas | CUDA error before serving | None produced |
+| 5045190, 5090921, 5090923 | EPLB with 16 replicas | Server crashed at the 32K point, which is logged as ok with no requests | All points but 32K |
+| 5090913, 5090914, 5090920, 5090921, 5090922, 5090923 | T5 and EPLB | Every real-prompt point failed: the prompt files were on another user's scratch | Random-token points only |
+| 5046410 | T7 probe, 4x2 | Shared its nodes with other jobs | Excluded |
+| 5109642, 5109643, 5109644, 5109645 | Grid reruns, TP8 2x4 | Cancelled 1-5 minutes after starting | None produced |
 
 ## Getting started
 
 ```bash
 bash slurm/setup.sh                      # submits image build job, downloads + verifies weights (scratch.lock)
 bash slurm/setup.sh nccl                 # once the image job has finished: builds nccl-tests
+bash slurm/setup.sh prompts              # T5 real prompts: SPEED-Bench at the revision in scratch.lock
 python analysis/feasibility.py           # which sweep points fit in HBM
 ```
 
@@ -181,6 +188,9 @@ sbatch --nodes=4 --ntasks-per-node=2 --gres=gpu:2 slurm/comm_baseline.sbatch   #
 # Sweeps (results/sweeps/); SWEEP is smoke, grid, prefill or all
 SWEEP=smoke sbatch slurm/serve.sbatch TP8
 SWEEP=grid sbatch --time=06:00:00 slurm/serve.sbatch TP8
+# Build every DeepGEMM kernel at startup: otherwise the first step of a new size can
+# stall about 10 s while one compiles (report, Limitations)
+VLLM_DEEP_GEMM_WARMUP=full SWEEP=t4 sbatch --time=02:00:00 slurm/serve.sbatch TP8
 
 # Expert routing (results/sweeps/<job>-<layout>-<NxG>-router/). The server runs
 # eagerly so that Python hooks fire on every step: its timings are not valid.
@@ -189,7 +199,8 @@ ROUTER_LOG=1 SWEEP=smoke sbatch slurm/serve.sbatch TP8
 # Analysis
 python analysis/parse_nccl.py                                   # results/nccl/nccl_tidy.csv, nccl_fits.csv
 python analysis/predict_comm.py                                 # results/predictions/
-python analysis/aggregate_runs.py                               # repeated runs: results/sweeps/aggregate.csv, comparisons.csv
+python analysis/aggregate_runs.py                               # repeated runs: results/sweeps/aggregate.csv, comparisons.csv; points with a step over 5 s go to stalls.csv
+python analysis/repeat_stats.py                                 # EPLB, T7 and roofline ceilings over repeated runs
 python analysis/gpm_windows.py results/sweeps/<sweep>           # GPU activity per sweep point, on Kuma
 python analysis/router_stats.py results/sweeps/<sweep>-router   # experts per pass, on Kuma
 ```

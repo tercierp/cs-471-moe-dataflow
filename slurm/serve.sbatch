@@ -55,7 +55,7 @@ VARIANT=${CG_MAX:+-cg$CG_MAX}${CG_MODE:+-cg${CG_MODE,,}}
 ALGO=${NCCL_ALGO:-}
 ALGO=${ALGO#allreduce:}
 VARIANT+=${T7:+-t7}${NCCL_ALGO:+-nccl${ALGO,,}}${NCCL_MIN_NCHANNELS:+-ch$NCCL_MIN_NCHANNELS}
-# CPU_LOG=1 (PLAN item 3): CPU load per core and per thread on every node during the
+# CPU_LOG=1 (PLAN item 2): CPU load per core and per thread on every node during the
 # sweep (benchmarks/cpu_sample.py; analysis/cpu_load.py), with NCCL's threads named.
 if [[ -n ${CPU_LOG:-} ]]; then
     [[ -n ${SWEEP:-} ]] || { echo "CPU_LOG needs SWEEP"; exit 1; }

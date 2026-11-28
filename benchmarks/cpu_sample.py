@@ -1,4 +1,4 @@
-"""CPU load on this node, 1 s samples, until killed (PLAN item 3).
+"""CPU load on this node, 1 s samples, until killed (PLAN item 2).
 
     python3 benchmarks/cpu_sample.py <out dir>
 
