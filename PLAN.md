@@ -1,14 +1,13 @@
 # Plan for the final report
 
-Paul's T2-T7 runs and the draft in `submisisons/final_report_draft.tex` cover the
-original plan. This is what is left, in the order we do it: 1 first, 5 last. Each item
-ends with what to update in the draft. [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) has the
-background.
+What is left for the draft in `submisisons/final_report_draft.tex`, in order: 1 first,
+5 last. Each item ends with what to update in the draft.
+[OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) has the background.
 
 | # | Item | Status | Jobs left |
 |---|---|---|---|
-| 1 | Every vLLM experiment again, with full DeepGEMM warm-up | Code written; next: cancel and submit | 62 |
-| 2 | Decode traces at batch 32 and 128 | Code: small | 4 |
+| 1 | Every vLLM experiment again, with full DeepGEMM warm-up | Running; next: analyse | 0 |
+| 2 | Traces, at batch 32 and 128 too (replaces the deleted T2 traces) | Code: small | 4 |
 | 3 | 4x2 all-reduce in the server's process layout | CPU-load code written; layout code not | 7 |
 | 4 | TTFT order with real prompts at 32K | Code: small | 2 |
 | 5 | 1024 output tokens (optional) | Code: one line | 2-6 |
@@ -23,9 +22,6 @@ E=--exclude=kh026
 # 4x2 jobs share a name and run one at a time: two serve jobs on one node clash on
 # ports 29500 and 8000, and a probe must not share nodes with our own serve jobs.
 Q4="--nodes=4 --gres=gpu:2 --job-name=moe-4x2 --dependency=singleton"
-# Optional, so repeats differ in nodes: the nodes earlier runs of a configuration used.
-#   E=--exclude=kh026,$(used TP8-2x4)
-used() { grep -m1 -ho 'nodes=kh[^ ]*' results/sweeps/*-"$1"/env.txt | sed 's/^nodes=//' | sort -u | paste -sd, -; }
 ```
 
 - A job takes 30-45 min with startup, within the default 1 h limit.
@@ -36,73 +32,16 @@ used() { grep -m1 -ho 'nodes=kh[^ ]*' results/sweeps/*-"$1"/env.txt | sed 's/^no
 
 ## 1. Every vLLM experiment again, with full DeepGEMM warm-up
 
-**Why:** every vLLM number in the report from one configuration, with the same number of
-runs per setting (5 per T4 point and layout, 3 elsewhere). Without full warm-up, the first
-step of a new size could stall 10 s while DeepGEMM compiled a kernel, in some runs and not
-others (report, Measurement protocol and Limitations). The code is written; only runs in
+**Why:** every vLLM number in the report from one configuration, with 5 runs per T4 point
+and layout and 3 per other setting. The 62 jobs from 5116430 are submitted. Only runs in
 `results/sweeps` with full warm-up recorded count (`analysis/run_filter.py`).
 
 **Next:**
 
-1. Cancel the queued serve jobs, then commit, push and pull this code on Kuma.
+1. While they run: if a run fails a point, submit one more of that setting (Setup's `$E`,
+   and `$Q4` on 4x2). The first runs by job ID count.
 
-   ```bash
-   scancel -u $USER --name=moe-serve                # --name takes one name, not a list
-   scancel -u $USER --name=moe-4x2
-   squeue -u $USER                                  # nothing of ours left
-   ```
-
-2. Submit the first job. Done: 5116430.
-
-   ```bash
-   SWEEP=t4 sbatch $E slurm/serve.sbatch TP8
-   ```
-
-3. Submit the rest (61 jobs). Compared settings are interleaved: TP8 with TEP8, T5 with
-   EPLB, T3 with T6, the four T7 settings. The 28 4x2 jobs run one at a time, about 17 h.
-
-   ```bash
-   # T4: 5 runs per layout and topology, with the job of step 2 (19)
-   for i in 1 2 3 4 5; do
-     for L in TP8 TEP8; do
-       [[ $i == 1 && $L == TP8 ]] || SWEEP=t4 sbatch $E slurm/serve.sbatch $L
-       SWEEP=t4 sbatch $E $Q4 slurm/serve.sbatch $L
-     done
-   done
-   # T5 and T6's EPLB settings (12)
-   for i in 1 2 3; do
-     for L in TP8 TEP8; do SWEEP=t5 sbatch $E slurm/serve.sbatch $L; done
-     EPLB=1 SWEEP=t5 sbatch $E slurm/serve.sbatch TEP8
-     EPLB=1 EPLB_REDUNDANT=16 SWEEP=t5 sbatch $E slurm/serve.sbatch TEP8
-   done
-   # T3 and T6's CUDA-graph settings (9)
-   for i in 1 2 3; do
-     SWEEP=t3 sbatch $E slurm/serve.sbatch TP8
-     CG_MAX=1024 SWEEP=t3 sbatch $E slurm/serve.sbatch TP8
-     CG_MAX=1024 CG_MODE=FULL SWEEP=t3 sbatch $E slurm/serve.sbatch TP8
-   done
-   # T7 server traces on 4x2 (12)
-   for i in 1 2 3; do
-     T7=1 TORCH_PROFILE=1 SWEEP=trace sbatch $E $Q4 slurm/serve.sbatch TP8
-     T7=1 TORCH_PROFILE=1 SWEEP=trace NCCL_ALGO=Ring sbatch $E $Q4 slurm/serve.sbatch TP8
-     T7=1 TORCH_PROFILE=1 SWEEP=trace NCCL_ALGO=allreduce:tree sbatch $E $Q4 slurm/serve.sbatch TP8
-     T7=1 TORCH_PROFILE=1 SWEEP=trace NCCL_MIN_NCHANNELS=8 sbatch $E $Q4 slurm/serve.sbatch TP8
-   done
-   # T7 PyTorch probe, 3 per topology (6)
-   for i in 1 2 3; do
-     sbatch $E --nodes=4 --ntasks-per-node=2 --gres=gpu:2 --job-name=moe-4x2 --dependency=singleton slurm/ar_interleave.sbatch
-     sbatch $E slurm/ar_interleave.sbatch
-   done
-   # 4x2 nccl-tests baseline from 8 B, alone on its nodes (3): the 4x2 runs behind Table 1
-   # and the small-message model shared nodes or did not record it
-   for i in 1 2 3; do
-     sbatch $E --nodes=4 --ntasks-per-node=2 --gres=gpu:2 --job-name=moe-4x2 --dependency=singleton slurm/comm_baseline.sbatch
-   done
-   ```
-
-   If a run fails a point, submit one more of that setting: the first runs by job ID count.
-
-4. Analyse, once all jobs are done (not before: the analysis would find partial data).
+2. Analyse, once all jobs are done (not before: the analysis would find partial data).
 
    ```bash
    # on Kuma
@@ -114,20 +53,18 @@ others (report, Measurement protocol and Limitations). The code is written; only
    git pull && python3 analysis/aggregate_runs.py && python3 analysis/repeat_stats.py
    python3 analysis/poster_figures.py
    cd analysis && python3 -c "import figures; figures.t4(); figures.t4_winner(); figures.t3(); figures.t6()"; cd ..
-   # on Kuma (the checkpoint is there): the roofline
-   cd analysis && python3 -c "import figures; figures.roofline()"; cd ..
+   # the new 4x2 baselines are the only 4x2 ones in results/nccl: Table 1 and the model
+   python3 analysis/parse_nccl.py && python3 analysis/predict_comm.py
    ```
 
-   For the new 4x2 baselines: `analysis/predict_comm.py` and Table 1 use only them (not
-   4861763 or 4847658), then `python3 analysis/parse_nccl.py && python3 analysis/predict_comm.py`.
+3. Replace the report's and poster's numbers (T3 to T7, Table 1, abstract, conclusion,
+   T5's caption) and remove the red pending note in the Measurement protocol.
 
-5. Replace the report's and poster's numbers (T3 to T7, Table 1, the roofline, abstract,
-   conclusion, T5's caption) and remove the red pending note in the Measurement protocol.
+## 2. Traces at batch 32 and 128 too, replacing the T2 traces
 
-## 2. Decode traces at batch 32 and 128
-
-**Settles:** H1 for decode at every batch we test, measured rather than inferred from
-step times, and TEP8's waiting at large batches. Removes a limitation.
+**Settles:** the breakdown and roofline figures, which need traces again: the T2 traces
+are deleted. Also H1 for decode at every batch we test, measured rather than inferred
+from step times, and TEP8's waiting at large batches. Removes a limitation.
 
 **Code:**
 - Add `(32, 512, 128)` and `(128, 512, 128)` to the `trace` set in
@@ -147,41 +84,30 @@ for L in TP8 TEP8; do
 done
 ```
 
-These also re-trace the four existing points, with warm-up (item 1), and replace the T2
-traces. `figures.py` uses the newest trace per
-configuration.
+These trace the four T2 points again, with full warm-up, and the two new ones.
 
 **Analyse, on Kuma, then locally:**
 
 ```bash
-for d in results/sweeps/<new jobs>-*-torchprof; do python3 analysis/trace_breakdown.py "$d"; done
+for d in $(ls -d results/sweeps/*-torchprof | grep -v -- -t7); do python3 analysis/trace_breakdown.py "$d"; done
 python3 analysis/roofline.py
-git add results && git commit -m "data: decode traces at batch 32 and 128" && git push
+cd analysis && python3 -c "import figures; figures.roofline()"; cd ..   # the checkpoint is on Kuma
+git add results && git commit -m "data: traces at batch 32 and 128" && git push
 # locally
 git pull && python3 analysis/figures.py
 ```
 
-**Then:** the breakdown and roofline figures, and the H1 text. Drop the "decode traces
-at batch 32 and 128 were left out" limitation.
+**Then:** the breakdown and roofline figures, the T2 and roofline numbers, and the H1
+text. Drop the "decode traces at batch 32 and 128 were left out" limitation.
 
 ## 3. 4x2 all-reduce in the server's process layout
 
-**Settles:** why the server's 64 MiB all-reduces on 4x2 take 5.6 ms against
-4.4-4.5 ms in most isolated tests (21-31% more per pass).
-- T7 ruled out: NCCL's settings, alternation with compute, vLLM's NCCL wrapper, memory
-  pressure.
-- Busy CPUs are back in. With 32 busy loops per node, `nccl-tests` took 4.79-5.90 ms per
-  64 MiB all-reduce in 4 of 5 runs (5083029, 5083030 on kh[018,027,035,054]; 5090970,
-  5090971 on kh[021,073,078-079]), against 4.5 ms idle. In Paul's run (5046932) they
-  slowed only sizes below 16 MiB. With 4 loops: no change in any run. This is the only
-  isolated test that reproduces the server's 5.6-5.7 ms.
-- `cpu_load` starts its loops in a one-task `srun` step, so Slurm may confine all 32 to one
-  or two cores, and the test ranks may be pinned the same way. "32 busy cores" may in fact
-  be loops sharing a core with NCCL's proxy threads. Nothing recorded which cores either
-  could use.
-- Untested: the process layout. Every isolated test starts one SLURM task per GPU; the
-  server starts one task per node and vLLM spawns the GPU workers, so CPU binding and
-  process layout differ.
+**Settles:** why the server's 64 MiB all-reduces on 4x2 take 5.6 ms against 4.4-4.5 ms
+in isolated tests (open question 3): busy CPUs, or the process layout.
+- The CPU-load probe ran its loops in a one-task `srun` step, so Slurm may have confined
+  them to one or two cores; nothing recorded which cores the loops or NCCL's threads used.
+- Every isolated test starts one SLURM task per GPU; the server starts one task per node
+  and vLLM spawns the GPU workers.
 
 **Code for the CPU load (written):**
 - `slurm/ar_probe.sbatch`: adds 8 and 16 busy loops (`cpu8`, `cpu16`). Writes `cores.txt`

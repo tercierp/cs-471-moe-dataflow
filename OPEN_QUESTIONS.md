@@ -75,15 +75,5 @@ NCCL's GRAPH log on both topologies would show the rings and the NIC of each cha
 
 ## Data notes
 
-- **Contaminated T7 job:** in `ar_probe` job 5046410, serve job 5046411 started on
-  kh019 and kh031 partway through. Only its first conditions (default, Ring, Tree) are
-  clean; the repeated default took 27.2 ms against 4.5 ms per 64 MiB. The draft's
-  T7 numbers use the 5 runs that were alone throughout (5046932, 5083029, 5083030,
-  5090970, 5090971).
-- **Old 4x2 baselines:** 4861763 shared kh033, kh037 and kh038 with serve job
-  4861752 for its whole run. 4847658 predates the node-sharing record. The draft now
-  uses the T7 runs for the 4x2 model and mentions both.
-- **T7 runs skipped by the parser:** `analysis/parse_nccl.py` skips folders with a
-  suffix (`-t7`), so the T7 runs are not in `nccl_tidy.csv` or in the model's tables.
 - **Profiling perturbs short prefill:** a profiled 512-token pass takes about 162 ms
   against 138 ms unprofiled. The draft compares shares for that pass, not times.

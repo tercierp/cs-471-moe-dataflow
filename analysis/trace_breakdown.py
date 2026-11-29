@@ -39,7 +39,7 @@ FAMILIES = [  # first match wins; patterns on the lower-case kernel name
     ("nccl", ("nccl",)),
     # Before the moe and gemm patterns, which their names also match: the sparse indexer's
     # top-k and logits kernels, and KDA's chunked delta-rule kernels (names checked on a
-    # TP8 4x2 trace, 5090924).
+    # TP8 4x2 trace).
     ("attention", ("topkperrow", "persistent_topk", "mqa_logits", "recompute_w_u", "merge_16x16_to_64x64")),
     # TP8 runs experts as Triton fused_moe; TEP8 as DeepGEMM grouped GEMMs. The router's
     # top-k (single_group_topk) stays here.
