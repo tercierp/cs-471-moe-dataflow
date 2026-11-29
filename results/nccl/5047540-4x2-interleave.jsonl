@@ -1,5 +1,0 @@
-{"pattern": "back_to_back", "world": 8, "nodes": 4, "gap_ms": 0, "median_ms": 4.495, "p10_ms": 4.409, "p90_ms": 4.534}
-{"pattern": "gemm", "world": 8, "nodes": 4, "gap_ms": 2.67, "median_ms": 4.452, "p10_ms": 4.405, "p90_ms": 4.486}
-{"pattern": "sleep", "world": 8, "nodes": 4, "gap_ms": 2.67, "median_ms": 4.37, "p10_ms": 4.26, "p90_ms": 4.403}
-{"pattern": "back_to_back", "world": 8, "nodes": 4, "gap_ms": 0, "median_ms": 4.499, "p10_ms": 4.388, "p90_ms": 4.54}
-NCCL version 2.30.7+cuda12.9

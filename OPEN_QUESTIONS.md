@@ -1,12 +1,40 @@
 # Open questions
 
 What the final-report draft (`submisisons/final_report_draft.tex`) still leaves
-unexplained, unverified or untested, as of Nov 28, 2026. [PLAN.md](PLAN.md) says how
+undecided, unexplained, unverified or untested, as of Nov 29, 2026. [PLAN.md](PLAN.md) says how
 we test each one.
+
+## Undecided (reviewers)
+
+### 1. H2's criterion: what counts as faster (decide before PLAN 1, step 4)
+
+- The proposal falsifies H2 if one layout gives both the lowest TTFT and the lowest TPOT
+  at every tested point. The draft judges throughput instead, and calls a cell a tie when
+  the min-max ranges overlap, a rule chosen after seeing the data.
+- Proposed rule, per metric (TTFT, TPOT) and cell:
+  - a layout is faster if the two layouts' ranges are apart;
+  - the two are equivalent if their medians are within a margin set beforehand (e.g. 3%);
+  - otherwise the cell is "not resolved", not a tie.
+- The draft compares TTFT only at batch 1 (above it, TTFT includes queueing), so the rule
+  must also say where TTFT counts.
+
+### 2. Eq. 1's compute/memory split and H1's criteria
+
+- Eq. 1 has separate $t_\text{comp}$ and $t_\text{HBM}$, but the draft counts every compute
+  kernel in $t_\text{comp}$. Only the roofline says which kernel families are compute- or
+  memory-bound. The proposal's Eq. 1 also had $t_\text{intra}$, $t_\text{inter}$ and
+  $t_\text{CPU}$; the draft's has $t_\text{comm}$, $t_\text{wait}$ and $t_\text{idle}$.
+- Either report the split (each family's time, labelled by the roofline) or say in the
+  Methodology that Eq. 1 changed, and why.
+- H1's verdict is one paragraph. The proposal falsifies H1 if any of these hold; report
+  each one:
+  1. expert kernels are compute-bound already at 512-token passes;
+  2. batch-1 decode attains more than half of peak HBM bandwidth;
+  3. a short prompt barely changes the experts read or the decode step latency.
 
 ## Unexplained results
 
-### 1. The server's all-reduces on 4x2 are 21-31% slower than in isolation (PLAN 3)
+### 3. The server's all-reduces on 4x2 are 21-31% slower than in isolation (PLAN 3)
 
 - In an 8192-token pass on 4x2, all-reduce transfer takes 496-518 ms in the traces.
   The model gives 395-411 ms from the 5 `nccl-tests` runs that had their nodes to
@@ -22,19 +50,7 @@ we test each one.
 - Untested: the process layout. All isolated tests start one SLURM task per GPU; the
   server starts one task per node and vLLM spawns the workers.
 
-### 2. Engine stalls of 10-11 s: answered (report, Limitations)
-
-- 16 steps in 9 jobs (8 TP8, 1 TEP8; 7 on 2x4, 2 on 4x2), every one the first step of
-  its size in its job: 16 of 1,073 new mixed sizes over 256 tokens, 0 of 20,011 repeats.
-- Cause: DeepGEMM compiles a kernel just in time for a token count that needs a new tile
-  configuration. With empty caches the same sizes took 2 s; with the caches filled, none.
-- `VLLM_DEEP_GEMM_WARMUP=full` builds the kernels for every token count up to 8192, for
-  each weight shape, at startup (32,768 warm-up calls; default: 967). The 5 T4 reruns
-  with it: 0 of 166 new sizes stalled. Every serve job now uses it, and the report uses
-  only these runs (PLAN 1).
-- Still unexplained: 10 s with the default cache locations against 2 s on scratch.
-
-### 3. TTFT 7-11% shorter with real prompts at 32K inputs (PLAN 4)
+### 4. TTFT 7-11% shorter with real prompts at 32K inputs (PLAN 4)
 
 - Batch 8, 32K inputs, 2x4, all six T5 jobs. Mean TTFT is 5-8% shorter too.
 - Same GPU work with both texts:
@@ -45,33 +61,12 @@ we test each one.
 - Only the order in which requests get their first token differs. Untraced, because
   per-request times were not saved.
 
-### 4. Why 2x4 all-reduces are faster than 4x2 (PLAN 3, side result)
+### 5. Why 2x4 all-reduces are faster than 4x2 (PLAN 3, side result)
 
 The draft says "more of each all-reduce stays on NVLink". Plausible, but untested.
 NCCL's GRAPH log on both topologies would show the rings and the NIC of each channel.
 
-## Weak evidence
-
-### 5. Too few runs: enough now, but on mixed settings (PLAN 1)
-
-| Experiment | Runs |
-|---|---|
-| T4 grid | 5-15 per layout and point, after leaving out stalled runs |
-| T2 traces | 1 per configuration |
-| T3 | 3 |
-| T5 | 3 per layout |
-| T6 | 3 per setting (graphs to 1024 tokens, full graphs, EPLB, EPLB + 16 replicas) |
-| T7 server | 3 per setting (TP8 4x2 default includes the T2 trace) |
-| T7 `nccl-tests` | 5 runs alone on their nodes |
-| FP8 GEMM ceiling | 3 runs on 2 GPUs (kh028, kh054) |
-
-- TP8 leads with all ranges apart in 9 of 22 T4 cells (2.5-8%); elsewhere within 3%.
-- EPLB: decode 0-2% longer; ranges apart only at batch 8.
-- T7 server: Tree 11% slower; 8 channels 5% faster in 2 of 3 runs, 17% in the third.
-
-HBM bandwidth needs no repeat: 2280-2282 GB/s over 81 jobs.
-
-### 6. Not measured
+## Not measured
 
 - **Decode at batch 32 and 128** was not traced. Its breakdown is inferred from step
   times (PLAN 2).

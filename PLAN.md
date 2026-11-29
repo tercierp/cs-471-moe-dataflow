@@ -39,35 +39,26 @@ used() { grep -m1 -ho 'nodes=kh[^ ]*' results/sweeps/*-"$1"/env.txt | sed 's/^no
 **Why:** every vLLM number in the report from one configuration, with the same number of
 runs per setting (5 per T4 point and layout, 3 elsewhere). Without full warm-up, the first
 step of a new size could stall 10 s while DeepGEMM compiled a kernel, in some runs and not
-others (report, Measurement protocol and Limitations). The code is written; only runs of
-this campaign count (`FIRST_JOB` in `analysis/run_filter.py`).
+others (report, Measurement protocol and Limitations). The code is written; only runs in
+`results/sweeps` with full warm-up recorded count (`analysis/run_filter.py`).
 
 **Next:**
 
 1. Cancel the queued serve jobs, then commit, push and pull this code on Kuma.
 
    ```bash
-   scancel -u $USER --name=moe-serve,moe-4x2
+   scancel -u $USER --name=moe-serve                # --name takes one name, not a list
+   scancel -u $USER --name=moe-4x2
    squeue -u $USER                                  # nothing of ours left
    ```
 
-2. Submit the first job and note its ID: it is `FIRST_JOB` in `analysis/run_filter.py`
-   (needed only for step 5).
+2. Submit the first job. Done: 5116430.
 
    ```bash
    SWEEP=t4 sbatch $E slurm/serve.sbatch TP8
    ```
 
-3. Check its warm-up while it starts up; no need to wait for it to finish. The first line
-   shows a minute after it starts, the second 10-20 min in, during server startup. You can
-   submit step 4 meanwhile; if the warm-up is missing, cancel everything with step 1's `scancel`.
-
-   ```bash
-   grep deep_gemm_warmup results/sweeps/<job>-TP8-2x4/env.txt     # sweep=t4 deep_gemm_warmup=full
-   tr '\r' '\n' < logs/moe-serve-<job>.out | grep -m1 'DeepGEMM warmup.*32768/32768'
-   ```
-
-4. Submit the rest (61 jobs). Compared settings are interleaved: TP8 with TEP8, T5 with
+3. Submit the rest (61 jobs). Compared settings are interleaved: TP8 with TEP8, T5 with
    EPLB, T3 with T6, the four T7 settings. The 28 4x2 jobs run one at a time, about 17 h.
 
    ```bash
@@ -111,11 +102,13 @@ this campaign count (`FIRST_JOB` in `analysis/run_filter.py`).
 
    If a run fails a point, submit one more of that setting: the first runs by job ID count.
 
-5. Analyse, once all jobs are done (not before: the analysis would find partial data).
+4. Analyse, once all jobs are done (not before: the analysis would find partial data).
 
    ```bash
    # on Kuma
-   for d in results/sweeps/<new T7 jobs>-*-torchprof; do python3 analysis/trace_breakdown.py "$d"; done
+   for d in results/sweeps/*-TP8-4x2-t7*-torchprof; do   # the 12 new T7 traces
+     grep -qs deep_gemm_warmup=full "$d/env.txt" && python3 analysis/trace_breakdown.py "$d"
+   done
    git add results && git commit -m "data: warm-up reruns" && git push
    # locally
    git pull && python3 analysis/aggregate_runs.py && python3 analysis/repeat_stats.py
@@ -128,7 +121,7 @@ this campaign count (`FIRST_JOB` in `analysis/run_filter.py`).
    For the new 4x2 baselines: `analysis/predict_comm.py` and Table 1 use only them (not
    4861763 or 4847658), then `python3 analysis/parse_nccl.py && python3 analysis/predict_comm.py`.
 
-6. Replace the report's and poster's numbers (T3 to T7, Table 1, the roofline, abstract,
+5. Replace the report's and poster's numbers (T3 to T7, Table 1, the roofline, abstract,
    conclusion, T5's caption) and remove the red pending note in the Measurement protocol.
 
 ## 2. Decode traces at batch 32 and 128

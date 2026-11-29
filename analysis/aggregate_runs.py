@@ -10,7 +10,7 @@ Writes to the sweeps directory:
 
 Only the final campaign's T4 runs with full DeepGEMM warm-up count (analysis/run_filter.py):
 folders named <job>-<layout>-<NxG> (so not -router runs, which are eager, nor
-interventions), from run_filter.FIRST_JOB on, whose env.txt records sweep=t4 and
+interventions), whose env.txt records sweep=t4 and
 deep_gemm_warmup=full, and their points with status ok (every request completed). T5
 and preliminary jobs measure some of the same points but are not T4 runs. Every point
 should then have RUNS_PER_POINT runs per configuration: the script prints any with fewer,
