@@ -51,15 +51,21 @@ this campaign count (`FIRST_JOB` in `analysis/run_filter.py`).
    squeue -u $USER                                  # nothing of ours left
    ```
 
-2. Submit one job alone. Once it serves (about 20 min), check the warm-up:
+2. Submit the first job and note its ID: it is `FIRST_JOB` in `analysis/run_filter.py`
+   (needed only for step 5).
 
    ```bash
    SWEEP=t4 sbatch $E slurm/serve.sbatch TP8
+   ```
+
+3. Check its warm-up while it starts up; no need to wait for it to finish. The first line
+   shows a minute after it starts, the second 10-20 min in, during server startup. You can
+   submit step 4 meanwhile; if the warm-up is missing, cancel everything with step 1's `scancel`.
+
+   ```bash
    grep deep_gemm_warmup results/sweeps/<job>-TP8-2x4/env.txt     # sweep=t4 deep_gemm_warmup=full
    tr '\r' '\n' < logs/moe-serve-<job>.out | grep -m1 'DeepGEMM warmup.*32768/32768'
    ```
-
-3. Set `FIRST_JOB = <job>` in `analysis/run_filter.py`.
 
 4. Submit the rest (61 jobs). Compared settings are interleaved: TP8 with TEP8, T5 with
    EPLB, T3 with T6, the four T7 settings. The 28 4x2 jobs run one at a time, about 17 h.
@@ -105,36 +111,7 @@ this campaign count (`FIRST_JOB` in `analysis/run_filter.py`).
 
    If a run fails a point, submit one more of that setting: the first runs by job ID count.
 
-5. While the jobs run, on the login node, two checks of the roofline and the breakdown:
-
-   ```bash
-   source slurm/env.sh
-   # a. Which weights vLLM replicates instead of splitting over the 8 GPUs (router gate,
-   #    indexer, fused q_a/kv_a projection?). analysis/roofline.py splits them all, while
-   #    analysis/predict_comm.py says the indexer is replicated.
-   vllm_exec bash -c 'd=$(python3 -c "import vllm, os; print(os.path.dirname(vllm.__file__))")/model_executor/models
-     grep -ln "GLM-5.3\|Glm5\|glm5" $d/*.py
-     grep -n "ReplicatedLinear\|disable_tp" $d/glm5*.py $d/deepseek_v2.py $d/kimi_linear.py'
-   # b. Which kernels fall into each family of analysis/trace_breakdown.py (does the
-   #    indexer's top-k count as routed experts?), from our own 8192-token TP8 trace.
-   python3 - results/sweeps/5090924-TP8-4x2-t7-torchprof <<'PY'
-   import collections, glob, gzip, json, sys
-   sys.path.insert(0, "analysis")
-   from trace_breakdown import family
-   total = collections.Counter()
-   for f in glob.glob(sys.argv[1] + "/torch/*rank0.*.pt.trace.json.gz"):
-       for e in json.load(gzip.open(f))["traceEvents"]:
-           if e.get("cat") == "kernel":
-               total[family(e["name"]), e["name"][:90]] += e["dur"] / 1e3
-   for (fam, name), ms in sorted(total.items(), key=lambda kv: (kv[0][0], -kv[1])):
-       print(f"{fam:16} {ms:10.1f} ms  {name}")
-   PY
-   ```
-
-   Send both outputs. Replicated weights are then counted whole on every GPU in
-   `analysis/roofline.py`, and misplaced kernels move family in `analysis/trace_breakdown.py`.
-
-6. Analyse, once all jobs are done (not before: the analysis would find partial data).
+5. Analyse, once all jobs are done (not before: the analysis would find partial data).
 
    ```bash
    # on Kuma
@@ -144,14 +121,14 @@ this campaign count (`FIRST_JOB` in `analysis/run_filter.py`).
    git pull && python3 analysis/aggregate_runs.py && python3 analysis/repeat_stats.py
    python3 analysis/poster_figures.py
    cd analysis && python3 -c "import figures; figures.t4(); figures.t4_winner(); figures.t3(); figures.t6()"; cd ..
-   # on Kuma (the checkpoint is there), after the fixes of step 5: the roofline
+   # on Kuma (the checkpoint is there): the roofline
    cd analysis && python3 -c "import figures; figures.roofline()"; cd ..
    ```
 
    For the new 4x2 baselines: `analysis/predict_comm.py` and Table 1 use only them (not
    4861763 or 4847658), then `python3 analysis/parse_nccl.py && python3 analysis/predict_comm.py`.
 
-7. Replace the report's and poster's numbers (T3 to T7, Table 1, the roofline, abstract,
+6. Replace the report's and poster's numbers (T3 to T7, Table 1, the roofline, abstract,
    conclusion, T5's caption) and remove the red pending note in the Measurement protocol.
 
 ## 2. Decode traces at batch 32 and 128

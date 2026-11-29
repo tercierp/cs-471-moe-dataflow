@@ -11,7 +11,8 @@ For a pass of T tokens on 8 GPUs, per GPU and family:
        8 tokens per token (top-8); under TEP8 the busiest GPU gets `imbalance` times
        its share (approximation: token load follows the distinct-expert imbalance).
     Q  HBM bytes: weights read once, plus activations. TP splits every weight over 8
-       GPUs; routed experts are read only when active: TP8 reads 1/8 of each of the
+       GPUs, except those vLLM replicates (REPLICATED: read and computed whole on every
+       GPU); routed experts are read only when active: TP8 reads 1/8 of each of the
        `distinct(T)` active experts, TEP8's busiest GPU reads whole experts,
        imbalance x distinct(T) / 8 of them. Activations: a column-parallel linear
        reads its full input and writes 1/8 of the output, a row-parallel one
@@ -42,6 +43,10 @@ BYTES = {"F8_E4M3": 1, "BF16": 2, "F32": 4}
 ROUTING = [(1, 8, 2.57), (8, 46, 1.55), (512, 209, 1.12), (3074, 269, 1.04)]
 TOKENS = [1, 8, 32, 128, 512, 2048, 4096, 8192]
 ROW_PARALLEL = ("down_proj", "o_proj")
+# Weights vLLM keeps whole on every GPU instead of splitting them over the 8 (deepseek_v2.py of
+# the pinned image: the MLA's q_a and kv_a projections are ReplicatedLinear, and so are the
+# sparse indexer's weights). The router gate and KDA's projections are taken as split.
+REPLICATED = ("q_a_proj", "kv_a_proj", ".indexer.")
 KDA_STATE_BYTES = 64 * 128 * 128 * 4   # per request and layer, all heads
 
 
@@ -136,6 +141,10 @@ def per_gpu(linear, other, config, layout, t, requests):
                     flops += 2 * tokens * n * k / GPUS
                     q += w_bytes * active / GPUS
                 q += 2 * tokens * (n + k) / GPUS
+                continue
+            if any(r in name for r in REPLICATED):   # whole weight, whole input and output
+                flops += 2 * t * n * k
+                q += w_bytes + 2 * t * (n + k)
                 continue
             flops += 2 * t * n * k / GPUS
             q += w_bytes / GPUS

@@ -37,16 +37,29 @@ from pathlib import Path
 STEP = re.compile(r"execute_context_(\d+)\((\d+)\)_generation_(\d+)\((\d+)\)")
 FAMILIES = [  # first match wins; patterns on the lower-case kernel name
     ("nccl", ("nccl",)),
-    # TP8 runs experts as Triton fused_moe; TEP8 as DeepGEMM grouped GEMMs.
+    # Before the moe and gemm patterns, which their names also match: the sparse indexer's
+    # top-k and logits kernels, and KDA's chunked delta-rule kernels (names checked on a
+    # TP8 4x2 trace, 5090924).
+    ("attention", ("topkperrow", "persistent_topk", "mqa_logits", "recompute_w_u", "merge_16x16_to_64x64")),
+    # TP8 runs experts as Triton fused_moe; TEP8 as DeepGEMM grouped GEMMs. The router's
+    # top-k (single_group_topk) stays here.
     ("moe", ("fused_moe", "moe_", "topk", "moe::", "expert", "grouped")),
-    # Before the norm pattern: mhc_pre_big_fuse_with_norm is a hyper-connection kernel.
-    ("hyper_connection", ("mhc", "sinkhorn")),
+    # Before the norm pattern: mhc_pre_big_fuse_with_norm and DeepGEMM's hc_prenorm GEMM are
+    # hyper-connection kernels.
+    ("hyper_connection", ("mhc", "sinkhorn", "hc_prenorm")),
+    # DeepGEMM's FP8 GEMM for small batches, whose full name also matches "norm" (kNormal).
+    ("gemm", ("fp8_gemm_kernel_swapab",)),
     # Activation quantization, although some of these kernels' names say gemm.
     ("quant_norm_act", ("quant", "scale_1x128", "norm", "act_and_mul", "silu")),
     ("attention", ("mla", "attention", "flash", "gated_delta", "recurrent", "chunk_", "conv1d", "indexer",
                    "kda", "sparse", "paged", "rotary", "rope")),
     ("gemm", ("gemm", "nvjet", "cutlass", "cublas", "xmma", "sm90_", "dotprod", "splitkreduce")),
 ]
+
+
+# Which family an instant counts towards when kernels of several families overlap: the
+# original order of FAMILIES, before the name rules above were added.
+PRIORITY = ["nccl", "moe", "hyper_connection", "quant_norm_act", "attention", "gemm", "other"]
 
 
 def family(name):
@@ -73,11 +86,10 @@ def exclusive_by_family(kernels):
     """Split the union of non-NCCL kernel time between families; each moment once."""
     points = sorted({t for k in kernels for t in (k[0], k[1])})
     out = defaultdict(float)
-    order = [f for f, _ in FAMILIES] + ["other"]
     for a, b in zip(points, points[1:]):
         active = [k[2] for k in kernels if k[0] <= a and k[1] >= b]
         if active:
-            out[min(active, key=order.index)] += b - a
+            out[min(active, key=PRIORITY.index)] += b - a
     return out
 
 
@@ -110,6 +122,8 @@ def steps_of(trace_file):
                 hi = mid - 1
         if idx is not None and t <= steps[idx]["end"]:
             steps[idx]["kernels"].append((e["ts"], e["ts"] + e["dur"], family(e["name"])))
+            if family(e["name"]) == "nccl":
+                steps[idx].setdefault("nccl_names", {})[(e["ts"], e["ts"] + e["dur"])] = e["name"].split("(")[0]
     rows = []
     for i, s in enumerate(steps):
         k = s["kernels"]
@@ -124,11 +138,13 @@ def steps_of(trace_file):
                "kernels": len(k), "nccl_kernels": len(nccl),
                "gpu_span": span, "busy": busy, "nccl": n_u, "compute": c_u,
                "overlap": n_u + c_u - busy, "idle": span - busy,
-               "_nccl_durs": [b - a for a, b in sorted(nccl)]}
+               "_nccl_durs": [b - a for a, b in sorted(nccl)],
+               "_nccl_names": [s.get("nccl_names", {}).get(iv, "") for iv in sorted(nccl)]}
         for fam, t in exclusive_by_family(comp).items():
             row[f"c_{fam}"] = t
         rows.append({key: round(v / 1e3, 4) if isinstance(v, float) else v for key, v in row.items()})
         rows[-1]["_nccl_durs"] = [d / 1e3 for d in row["_nccl_durs"]]
+        rows[-1]["_nccl_names"] = row["_nccl_names"]
     return rows
 
 
@@ -167,11 +183,13 @@ def main():
     for (point, step), rows in by_step.items():
         rows.sort(key=lambda r: r["rank"])
         durs = [r.pop("_nccl_durs") for r in rows]
+        kernel_names = [r.pop("_nccl_names") for r in rows][0]
         if len({len(d) for d in durs}) == 1:
             transfer = sum(min(col) for col in zip(*durs))
             for i, col in enumerate(zip(*durs)):
                 collectives.append({"point": point, "step": step, "ctx_tokens": rows[0]["ctx_tokens"],
-                                    "gen_reqs": rows[0]["gen_reqs"], "index": i, "transfer_ms": round(min(col), 4),
+                                    "gen_reqs": rows[0]["gen_reqs"], "index": i,
+                                    "kernel": kernel_names[i] if i < len(kernel_names) else "", "transfer_ms": round(min(col), 4),
                                     "max_ms": round(max(col), 4),
                                     **{f"rank{r['rank']}_ms": round(d, 4) for r, d in zip(rows, col)}})
         else:  # mismatched collectives: fall back to the least total
