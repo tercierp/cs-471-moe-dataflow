@@ -9,7 +9,7 @@ What is left for the draft in `submisisons/final_report_draft.tex`, in order: 1 
 | 1 | Every vLLM experiment again, with full DeepGEMM warm-up | Running; next: analyse | 0 |
 | 2 | Traces, at batch 32 and 128 too (replaces the deleted T2 traces) | Code written; next: submit | 4 |
 | 3 | 4x2 all-reduce in the server's process layout | Code written; next: submit | 7 |
-| 4 | TTFT order with real prompts at 32K | Code: small | 2 |
+| 4 | TTFT order with real prompts at 32K | Code written; next: submit | 2 |
 | 5 | 1024 output tokens (optional) | Code: one line | 2-6 |
 
 ## Setup
@@ -153,18 +153,22 @@ NCCL_DEBUG_SUBSYS=INIT,NET,GRAPH,TUNING T7=1 TORCH_PROFILE=1 SWEEP=trace sbatch 
 
 ```bash
 # CPU load
-python3 analysis/repeat_stats.py                     # nccl-tests cpu4/8/16/32, all probe runs
-python3 analysis/cpu_load.py results/nccl/<probe job>-4x2-t7 --window cpu
-python3 analysis/cpu_load.py results/sweeps/<job>-TP8-4x2-cpulog --window i8192
-python3 analysis/cpu_load.py results/sweeps/<job>-TP8-2x4-cpulog --window i8192
-grep -m1 -E 'b1_i8192_o1' results/sweeps/<job>-TP8-4x2-cpulog/summary.csv   # pass still slow?
+python3 analysis/repeat_stats.py                     # the "with CPU sampler" lines: cpu4/8/16/32
+for d in $(dirname results/nccl/*-4x2-t7/cores.txt); do python3 analysis/cpu_load.py "$d" --window cpu; done
+for d in results/sweeps/*-cpulog; do python3 analysis/cpu_load.py "$d" --window i8192; done
+grep -m1 -E 'b1_i8192_o1' results/sweeps/*-TP8-4x2-cpulog/summary.csv   # pass still slow?
 
 # process layout: all-reduce time and cores per layout; compare spawn's cores with the
-# server's in the CPU_LOG run
-cat results/nccl/<job>-4x2-launch.jsonl
+# server's in the CPU_LOG runs
+for f in results/nccl/*-launch.jsonl; do echo "== $f"; grep '^{' "$f"; done
 P='Setting affinity|NET/IB : Using|via NET|Ring 00'
-for l in task spawn; do echo "== $l"; grep -h -E "$P" results/nccl/<job>-4x2-launch-nccl/$l/*.log; done
-grep -h -E "$P" logs/moe-4x2-<server job>.out
+for d in results/nccl/*-launch-nccl; do
+  for l in task spawn; do echo "== ${d##*/} $l"; grep -h -E "$P" "$d/$l"/*.log; done
+done
+# the server trace that logged NCCL's setup: the only 4x2 job log with NCCL's GRAPH lines
+# ("crossNic"); the probes and baselines write NCCL's logs to files of their own
+srv=$(grep -l crossNic logs/moe-4x2-*.out); echo "$srv"   # one log
+grep -h -E "$P" $srv
 ```
 
 The GRAPH logs on both topologies also show how much of each ring stays on NVLink,
@@ -186,29 +190,33 @@ which the draft gives as the reason 2x4 all-reduces are faster.
 **Settles:** why TTFT is 7-11% shorter with real prompts at batch 8 with 32K inputs.
 The GPU work is the same, and only the order of first tokens differs.
 
-**Code:**
-- `benchmarks/sweep.py`:
-  - `--save-detailed` on `vllm bench serve`, for per-request TTFT.
-  - The log timestamp of each engine step in the steps CSV.
-  - A `ttft32k` set with only b8_i32768_o128, random then real on the same server, as
-    in T5. Run folders get `-ttft`.
-- New `analysis/ttft_order.py`: per request, TTFT with random tokens and with real
-  text, against the engine steps by log time.
+**Code (written):** `SWEEP=ttft` serves b8_i32768_o128 with random then real text on one
+server, as T5 does (run folders `-ttft`).
+- `slurm/serve.sbatch`: for this set only, vLLM logs with millisecond times
+  (`slurm/vllm_logging_ms.json`) and logs each request when it reaches the engine, after
+  tokenization (`--enable-log-requests --max-log-len 0`).
+- `benchmarks/sweep.py`: per-request TTFTs (`--save-detailed`), each step's log time in the
+  steps CSV, and each request's arrival in `<name>.requests.csv`. Other sets write as before.
+- New `analysis/ttft_order.py`: per text, the first wave's TTFTs, arrivals at the engine,
+  the engine's first tokens (first come, first served), and the offset between client and
+  engine. Tested on synthetic files only; if the image's vLLM rejects one of the two
+  logging flags, the server fails at startup and the log says which.
 
 **Submit:**
 
 ```bash
-for L in TP8 TEP8; do SWEEP=ttft32k sbatch $E slurm/serve.sbatch $L; done
+for L in TP8 TEP8; do SWEEP=ttft sbatch $E slurm/serve.sbatch $L; done
 ```
 
 **Analyse:**
 
 ```bash
-python3 analysis/ttft_order.py results/sweeps/<job>-TP8-2x4-ttft
-python3 analysis/ttft_order.py results/sweeps/<job>-TEP8-2x4-ttft
+for d in results/sweeps/*-ttft; do python3 analysis/ttft_order.py "$d"; done
 ```
 
-**Then:** say in the T5 paragraph which requests start earlier with real text and why.
+**Then:** say in the T5 paragraph which requests start earlier with real text and why: a
+difference in arrival gaps or offset lies before the engine (tokenization), one in the
+engine's first tokens lies in scheduling.
 
 ## 5. 1024 output tokens (optional)
 

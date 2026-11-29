@@ -62,6 +62,14 @@ if [[ -n ${CPU_LOG:-} ]]; then
     export NCCL_SET_THREAD_NAME=1
     VARIANT+=-cpulog
 fi
+# SWEEP=ttft (PLAN item 4): vLLM's log with millisecond times (slurm/vllm_logging_ms.json,
+# otherwise vLLM's format), and one line per request when it reaches the engine, after
+# tokenization, to place each request's first token among the engine steps.
+if [[ ${SWEEP:-} == ttft ]]; then
+    export VLLM_LOGGING_CONFIG_PATH=$SLURM_SUBMIT_DIR/slurm/vllm_logging_ms.json
+    TTFT_ARGS="--enable-log-requests --max-log-len 0"
+    VARIANT+=-ttft
+fi
 if [[ -n ${EPLB:-} ]]; then
     [[ $LAYOUT == TEP8 ]] || { echo "EPLB needs TEP8"; exit 1; }
     # Rebalance every 1000 steps from the last 1000: the first rebalance falls in the
@@ -102,6 +110,7 @@ export SERVE_ARGS="$MODEL --revision $MODEL_REVISION $PAR \
     --port $PORT"
 # Sweeps log every engine step: the batch it carried and its duration.
 [[ -n ${SWEEP:-} ]] && SERVE_ARGS+=" --enable-logging-iteration-details"
+[[ -n ${TTFT_ARGS:-} ]] && SERVE_ARGS+=" $TTFT_ARGS"
 
 # Nsight Systems: every vllm serve runs under nsys, which records nothing until a
 # worker calls cudaProfilerStart (the bench client's /start_profile). Each measured

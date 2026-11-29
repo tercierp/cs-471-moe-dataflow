@@ -19,7 +19,8 @@ ID (analysis/run_filter.py).
                  medians over the kernels in the raw traces, so they differ slightly.
     T7 probes    64 MiB all-reduce in nccl-tests (results/nccl/<job>-4x2-t7/) per condition,
                  and in the PyTorch probe (<job>-<NxG>-interleave.jsonl) per pattern. Only runs
-                 whose env.txt shows no other job on their nodes count.
+                 whose env.txt shows no other job on their nodes count. PLAN item 3's
+                 nccl-tests runs, with a CPU sampler on every node (cores.txt), are shown apart.
     Ceilings     best FP8 and BF16 square GEMM per GPU (results/gemm/<job>-<node>.jsonl), and
                  the HBM read bandwidth every job measures (hbm_peak.jsonl, test "sum").
 """
@@ -158,18 +159,23 @@ def nccl_time_ms(path):
 
 def t7_probes():
     print("T7 probes: one 64 MiB all-reduce over 8 GPUs, runs alone on their nodes")
-    conditions, skipped = defaultdict(dict), []
+    # PLAN item 3's runs (they write cores.txt) ran a CPU sampler on every node during all
+    # conditions: shown apart, so they do not join the T7 runs the draft cites.
+    conditions, sampled, skipped = defaultdict(dict), defaultdict(dict), []
     for run in sorted(NCCL.glob("*-4x2-t7")):
         job = run.name.split("-")[0]
         if not alone(run / "env.txt", job):
             skipped.append(job)
             continue
+        group = sampled if (run / "cores.txt").exists() else conditions
         for path in sorted(run.glob("all_reduce-*.txt")):
             ms = nccl_time_ms(path)
             if ms is not None:
-                conditions[path.stem.removeprefix("all_reduce-")][job] = ms
+                group[path.stem.removeprefix("all_reduce-")][job] = ms
     for condition, values in sorted(conditions.items()):
         show(f"nccl-tests, {condition}", values)
+    for condition, values in sorted(sampled.items()):
+        show(f"nccl-tests with CPU sampler, {condition}", values)
     patterns, old_probe = defaultdict(dict), set()
     for path in sorted(NCCL.glob("*-interleave.jsonl")):
         job, topology = path.name.split("-")[:2]

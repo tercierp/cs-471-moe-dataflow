@@ -29,6 +29,11 @@ Sets:
              warm-up's steps too (<name>.warmup.steps.csv): a one-time compile should stall
              the first pass only. Run with COLD_CACHE or CACHE_FROM (slurm/serve.sbatch) and
              read with analysis/stalls.py.
+    ttft     batch 8 with 32K inputs, random then real text on the same server, as in T5
+             (PLAN item 4). Run with SWEEP=ttft (slurm/serve.sbatch): the server then logs with
+             millisecond timestamps and logs each request when it reaches the engine. Saves
+             per-request TTFTs (--save-detailed), each step's log time in the steps CSV, and
+             <name>.requests.csv (arrival of each request); read with analysis/ttft_order.py.
     all      grid + prefill
 """
 
@@ -45,6 +50,9 @@ import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
+# With SWEEP=ttft the server logs "INFO 11-29 14:03:12.345 [file.py:12] ..." (milliseconds).
+STAMP = re.compile(r"(\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}) \[")
+RECEIVED = re.compile(r"(\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}) \[[^\]]*\] Received request (\S+?):")
 ITERATION = re.compile(
     r"Iteration\((\d+)\): (\d+) context requests, (\d+) context tokens, "
     r"(\d+) generation requests, (\d+) generation tokens, iteration elapsed time: ([\d.]+) ms"
@@ -79,7 +87,8 @@ def points(matrix, which):
             "t4": [p for p in grid if p[2] == 128] + [(1, 8192, 1)],
             "t3": [(1, p, 1) for p in T3_STANDALONE],
             "t5": T5_POINTS,
-            "stall": [(128, 512, 128), (32, 4096, 128)]}
+            "stall": [(128, 512, 128), (32, 4096, 128)],
+            "ttft": [(8, 32768, 128)]}
     # Cheapest first: a time-limited job finishes as many points as it can.
     return sorted(dict.fromkeys(sets[which]), key=lambda p: p[0] * (p[1] + p[2]))
 
@@ -125,6 +134,8 @@ def bench(args, batch, input_len, output_len, num_prompts, result=None, profile=
     if result:
         cmd += ["--save-result", "--result-dir", str(result.parent), "--result-filename", result.name,
                 "--metadata", f"layout={args.layout}", f"batch={batch}", f"text={text}"]
+        if args.set == "ttft":  # per-request TTFTs
+            cmd.append("--save-detailed")
     env = dict(os.environ)
     if text != "random":
         env["PYTHONPATH"] = ":".join(filter(None, [str(SCRATCH / "pylib"), env.get("PYTHONPATH")]))
@@ -132,18 +143,39 @@ def bench(args, batch, input_len, output_len, num_prompts, result=None, profile=
 
 
 def read_steps(server_log, start):
-    """Engine steps logged after byte offset `start` of the server log."""
+    """Engine steps logged after byte offset `start` of the server log, with the line's
+    log time when the server logs milliseconds (SWEEP=ttft)."""
     with server_log.open(errors="replace") as log:
         log.seek(start)
-        return [dict(zip(("i", "ctx_reqs", "ctx_tokens", "gen_reqs", "gen_tokens"), map(int, m.groups()[:5])),
-                     ms=float(m.group(6))) for m in ITERATION.finditer(log.read())]
+        text = log.read()
+    steps = []
+    for m in ITERATION.finditer(text):
+        step = dict(zip(("i", "ctx_reqs", "ctx_tokens", "gen_reqs", "gen_tokens"), map(int, m.groups()[:5])),
+                    ms=float(m.group(6)))
+        stamp = STAMP.search(text, text.rfind("\n", 0, m.start()) + 1, m.start())
+        if stamp:
+            step["log_time"] = stamp.group(1)
+        steps.append(step)
+    return steps
 
 
 def write_steps(path, steps):
+    fields = ["i", "ctx_reqs", "ctx_tokens", "gen_reqs", "gen_tokens", "ms"]
     with path.open("w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=["i", "ctx_reqs", "ctx_tokens", "gen_reqs", "gen_tokens", "ms"])
+        w = csv.DictWriter(f, fieldnames=fields + ["log_time"] * any("log_time" in s for s in steps))
         w.writeheader()
         w.writerows(steps)
+
+
+def write_requests(path, server_log, start):
+    """Each request's arrival at the engine (logged after tokenization), from byte offset start."""
+    with server_log.open(errors="replace") as log:
+        log.seek(start)
+        arrivals = RECEIVED.findall(log.read())
+    with path.open("w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["log_time", "request"])
+        w.writerows(arrivals)
 
 
 def colocate(args, out, base_batch, probe_len):
@@ -222,6 +254,8 @@ def run_point(args, out, writer, capacity, batch, input_len, output_len, text="r
         time.sleep(2)  # let the last iteration lines reach the log
         steps = read_steps(args.server_log, start)
         write_steps(out / f"{name}.steps.csv", steps)
+        if args.set == "ttft":
+            write_requests(out / f"{name}.requests.csv", args.server_log, start)
         if warmup.returncode or run.returncode or not result.exists():
             (out / f"{name}.err").write_text(warmup.stderr + run.stdout + run.stderr)
             row["status"] = "failed"
@@ -241,7 +275,7 @@ def run_point(args, out, writer, capacity, batch, input_len, output_len, text="r
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("set", choices=["grid", "prefill", "smoke", "trace", "t2", "t4", "t3", "t5", "stall", "all"])
+    parser.add_argument("set", choices=["grid", "prefill", "smoke", "trace", "t2", "t4", "t3", "t5", "stall", "ttft", "all"])
     parser.add_argument("--layout", required=True)
     parser.add_argument("--base-url", required=True)
     parser.add_argument("--server-log", type=Path, required=True)
@@ -264,7 +298,7 @@ def main():
             writer.writeheader()
         for tag in (["_pass1", "_pass2"] if args.set == "stall" else [""]):
             for batch, input_len, output_len in points(load_matrix(), args.set):
-                for text in (["random", "speed"] if args.set == "t5" else ["random"]):
+                for text in (["random", "speed"] if args.set in ("t5", "ttft") else ["random"]):
                     run_point(args, args.out, writer, capacity, batch, input_len, output_len, text, tag)
                     f.flush()
     if args.set == "t3":
