@@ -7,8 +7,8 @@ What is left for the draft in `submisisons/final_report_draft.tex`, in order: 1 
 | # | Item | Status | Jobs left |
 |---|---|---|---|
 | 1 | Every vLLM experiment again, with full DeepGEMM warm-up | Running; next: analyse | 0 |
-| 2 | Traces, at batch 32 and 128 too (replaces the deleted T2 traces) | Code: small | 4 |
-| 3 | 4x2 all-reduce in the server's process layout | CPU-load code written; layout code not | 7 |
+| 2 | Traces, at batch 32 and 128 too (replaces the deleted T2 traces) | Code written; next: submit | 4 |
+| 3 | 4x2 all-reduce in the server's process layout | Code written; next: submit | 7 |
 | 4 | TTFT order with real prompts at 32K | Code: small | 2 |
 | 5 | 1024 output tokens (optional) | Code: one line | 2-6 |
 
@@ -66,25 +66,23 @@ and layout and 3 per other setting. The 62 jobs from 5116430 are submitted. Only
 are deleted. Also H1 for decode at every batch we test, measured rather than inferred
 from step times, and TEP8's waiting at large batches. Removes a limitation.
 
-**Code:**
-- Add `(32, 512, 128)` and `(128, 512, 128)` to the `trace` set in
-  `benchmarks/sweep.py`.
-- Add the two points to `POINTS` in `analysis/figures.py`.
-- `figures.trace_runs()`: pick traces with `run_filter` per configuration and point,
-  instead of the newest folder; `breakdown()` and `roofline()` take their points from
-  `POINTS`.
-- Check that the 30 profiled steps fall on full-batch decode steps at batch 128.
+**Code (written):** a `t2` set in `benchmarks/sweep.py` (the `trace` set's four points
+plus decode at batch 32 and 128; T7 keeps `trace`). `analysis/figures.py` takes the T2
+traces by their `t2` record, the first run per point, and plots all six points. The
+profiler keeps 30 steps per point: 26 and 20 of them are full-batch decode at batch 32
+and 128 (checked on the T4 runs), enough for the summary.
 
 **Submit:**
 
 ```bash
 for L in TP8 TEP8; do
-  TORCH_PROFILE=1 SWEEP=trace sbatch $E slurm/serve.sbatch $L
-  TORCH_PROFILE=1 SWEEP=trace sbatch $E $Q4 slurm/serve.sbatch $L
+  TORCH_PROFILE=1 SWEEP=t2 sbatch $E slurm/serve.sbatch $L
+  TORCH_PROFILE=1 SWEEP=t2 sbatch $E $Q4 slurm/serve.sbatch $L
 done
 ```
 
-These trace the four T2 points again, with full warm-up, and the two new ones.
+These trace the four T2 points again, with full warm-up, and the two new ones. They can
+go in while item 1 runs: the 4x2 ones queue behind item 1's 4x2 jobs.
 
 **Analyse, on Kuma, then locally:**
 
@@ -123,14 +121,16 @@ in isolated tests (open question 3): busy CPUs, or the process layout.
 - Tested on a fake `/proc` only: the first real run shows whether host `python3` exists on
   the compute nodes (if not, it falls back to the container).
 
-**Code for the process layout (not written):** `benchmarks/ar_interleave.py` and
-`slurm/ar_interleave.sbatch`:
-- A mode that starts one task per node and spawns one process per GPU, as vLLM does,
-  with the server's NCCL environment.
-- The job runs both modes, so both use the same nodes.
-- Both modes log `NCCL_DEBUG_SUBSYS=INIT,NET,GRAPH` to
-  `results/nccl/<job>-<NxG>-interleave-nccl/`, which shows CPU affinity, rings and
-  the NIC of each channel.
+**Code for the process layout (written):** `LAUNCH_TEST=1` on `slurm/ar_interleave.sbatch`
+runs the probe twice on the same nodes: one task per GPU (`--launch task`), then one task
+per node that spawns one process per GPU, as vLLM starts its workers (`--launch spawn`).
+- Each prints the cores every rank may use, and NCCL logs its CPU affinity, rings and NICs
+  (`INIT,NET,GRAPH`) per process.
+- Results: `results/nccl/<job>-<NxG>-launch.jsonl` and `-launch-nccl/{task,spawn}/`. The
+  name keeps them out of item 1's probe summary, and without `LAUNCH_TEST` the probe runs as
+  before, so item 1's queued probes are unchanged.
+- Tested with a stubbed `torch` only (rank numbering, core lists); the first run is the
+  real test.
 
 **Submit:**
 
@@ -143,8 +143,8 @@ CPU_LOG=1 SWEEP=trace sbatch $E $Q4 slurm/serve.sbatch TP8
 CPU_LOG=1 SWEEP=trace sbatch $E slurm/serve.sbatch TP8
 
 # the probe in both layouts on 4x2, and on 2x4 to compare NCCL's rings
-sbatch $E --nodes=4 --ntasks-per-node=2 --gres=gpu:2 --job-name=moe-4x2 --dependency=singleton slurm/ar_interleave.sbatch
-sbatch $E slurm/ar_interleave.sbatch
+LAUNCH_TEST=1 sbatch $E --nodes=4 --ntasks-per-node=2 --gres=gpu:2 --job-name=moe-4x2 --dependency=singleton slurm/ar_interleave.sbatch
+LAUNCH_TEST=1 sbatch $E slurm/ar_interleave.sbatch
 # a server trace that logs NCCL's setup, to compare with the probe's
 NCCL_DEBUG_SUBSYS=INIT,NET,GRAPH,TUNING T7=1 TORCH_PROFILE=1 SWEEP=trace sbatch $E $Q4 slurm/serve.sbatch TP8
 ```
@@ -159,9 +159,11 @@ python3 analysis/cpu_load.py results/sweeps/<job>-TP8-4x2-cpulog --window i8192
 python3 analysis/cpu_load.py results/sweeps/<job>-TP8-2x4-cpulog --window i8192
 grep -m1 -E 'b1_i8192_o1' results/sweeps/<job>-TP8-4x2-cpulog/summary.csv   # pass still slow?
 
-cat results/nccl/<job>-4x2-interleave.jsonl     # all-reduce time per layout
+# process layout: all-reduce time and cores per layout; compare spawn's cores with the
+# server's in the CPU_LOG run
+cat results/nccl/<job>-4x2-launch.jsonl
 P='Setting affinity|NET/IB : Using|via NET|Ring 00'
-grep -h -E "$P" results/nccl/<job>-4x2-interleave-nccl/*.log
+for l in task spawn; do echo "== $l"; grep -h -E "$P" results/nccl/<job>-4x2-launch-nccl/$l/*.log; done
 grep -h -E "$P" logs/moe-4x2-<server job>.out
 ```
 

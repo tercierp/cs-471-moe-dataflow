@@ -13,7 +13,8 @@ Sets:
     grid     batch x input x output, TTFT / TPOT / throughput (H2)
     prefill  pass sizes at batch 1 and output 1 (H1)
     smoke    two small grid points, to test the pipeline
-    trace    decode at batch 1 and 8, prefill at 512 and 8192 tokens (T2, with --profile)
+    trace    decode at batch 1 and 8, prefill at 512 and 8192 tokens (T7, with --profile)
+    t2       trace's points plus decode at batch 32 and 128 (T2, with --profile)
     t4       grid at output 128 only, plus the 8192-token prefill; its batch 1 and 8
              decode points at 512 tokens and that prefill repeat the status report,
              to check new runs against the old ones
@@ -72,6 +73,9 @@ def points(matrix, which):
     sets = {"grid": grid, "prefill": prefill, "all": grid + prefill,
             "smoke": [(1, 512, 128), (8, 512, 128)],
             "trace": [(1, 512, 128), (8, 512, 128), (1, 512, 1), (1, 8192, 1)],
+            # The profiler keeps the first 30 steps of a point: at batch 32 and 128, 26 and 20
+            # of them are full-batch decode steps, the ones trace_breakdown.py summarises.
+            "t2": [(1, 512, 128), (8, 512, 128), (32, 512, 128), (128, 512, 128), (1, 512, 1), (1, 8192, 1)],
             "t4": [p for p in grid if p[2] == 128] + [(1, 8192, 1)],
             "t3": [(1, p, 1) for p in T3_STANDALONE],
             "t5": T5_POINTS,
@@ -237,7 +241,7 @@ def run_point(args, out, writer, capacity, batch, input_len, output_len, text="r
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("set", choices=["grid", "prefill", "smoke", "trace", "t4", "t3", "t5", "stall", "all"])
+    parser.add_argument("set", choices=["grid", "prefill", "smoke", "trace", "t2", "t4", "t3", "t5", "stall", "all"])
     parser.add_argument("--layout", required=True)
     parser.add_argument("--base-url", required=True)
     parser.add_argument("--server-log", type=Path, required=True)

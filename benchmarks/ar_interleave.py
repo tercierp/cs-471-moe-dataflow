@@ -11,10 +11,21 @@ CUDA events around the all-reduce only:
     pynccl_gemm    the gemm pattern through vLLM's own NCCL wrapper (PyNcclCommunicator), as the server
     mem90_gemm     pynccl_gemm with 90% of GPU memory allocated, as vLLM's KV cache does
 Rank 0 prints one JSON line per pattern: median and p10/p90 all-reduce time in ms.
+
+    python3 benchmarks/ar_interleave.py --launch task    # one SLURM task per GPU
+    python3 benchmarks/ar_interleave.py --launch spawn   # one task per node, one process per GPU
+
+PLAN item 3: with --launch, each line also carries the process layout, and a first line
+gives the cores each rank may run on. "spawn" starts the GPU processes the way vLLM starts
+its workers: one SLURM task per node spawns one process per GPU, which inherit its cores.
+Without --launch, the output is as before (the T7 probe).
 """
 
+import argparse
+import itertools
 import json
 import os
+import socket
 import statistics
 
 import torch
@@ -23,11 +34,23 @@ import torch.distributed as dist
 TOKENS, HIDDEN, ITERS, WARMUP = 8192, 4096, 100, 10
 
 
-def main():
-    rank, world = int(os.environ["SLURM_PROCID"]), int(os.environ["SLURM_NTASKS"])
-    local = int(os.environ["SLURM_LOCALID"]) % torch.cuda.device_count()
+def cores(cpus):
+    """CPU ids as ranges, e.g. 0-15,32-47."""
+    ranges = []
+    for _, run in itertools.groupby(enumerate(sorted(cpus)), lambda p: p[1] - p[0]):
+        run = [c for _, c in run]
+        ranges.append(f"{run[0]}-{run[-1]}" if len(run) > 1 else str(run[0]))
+    return ",".join(ranges)
+
+
+def probe(rank, world, local, launch=None):
     torch.cuda.set_device(local)
     dist.init_process_group("nccl", rank=rank, world_size=world, device_id=torch.device("cuda", local))
+    if launch:
+        where = [None] * world
+        dist.all_gather_object(where, f"{socket.gethostname()}:{cores(os.sched_getaffinity(0))}")
+        if rank == 0:
+            print(json.dumps({"launch": launch, "cores": dict(enumerate(where))}), flush=True)
     x = torch.randn(TOKENS, HIDDEN, device="cuda", dtype=torch.bfloat16)
     a = torch.randn(TOKENS, HIDDEN, device="cuda", dtype=torch.bfloat16)
     w = torch.randn(HIDDEN, 6144, device="cuda", dtype=torch.bfloat16)
@@ -80,12 +103,14 @@ def main():
         dist.all_reduce(t, op=dist.ReduceOp.MIN)
         ms = sorted(t.tolist())
         if rank == 0:
-            print(json.dumps({"pattern": pattern, "world": world, "nodes": int(os.environ["SLURM_NNODES"]),
-                              "min_over_ranks": "per_iteration",
-                              "gap_ms": round(gemm_ms * reps, 2) if pattern != "back_to_back" else 0,
-                              "median_ms": round(statistics.median(ms), 3),
-                              "p10_ms": round(ms[len(ms) // 10], 3), "p90_ms": round(ms[9 * len(ms) // 10], 3)}),
-                  flush=True)
+            line = {"pattern": pattern, "world": world, "nodes": int(os.environ["SLURM_NNODES"]),
+                    "min_over_ranks": "per_iteration",
+                    "gap_ms": round(gemm_ms * reps, 2) if pattern != "back_to_back" else 0,
+                    "median_ms": round(statistics.median(ms), 3),
+                    "p10_ms": round(ms[len(ms) // 10], 3), "p90_ms": round(ms[9 * len(ms) // 10], 3)}
+            if launch:
+                line["launch"] = launch
+            print(json.dumps(line), flush=True)
 
     for pattern in ["back_to_back", "gemm", "sleep", "pynccl_gemm"]:
         run(pattern)
@@ -95,6 +120,23 @@ def main():
     del ballast
     run("back_to_back")
     dist.destroy_process_group()
+
+
+def spawned(i, launch):
+    """GPU process i of this node: ranks are numbered by node, as SLURM numbers tasks."""
+    n = torch.cuda.device_count()
+    probe(int(os.environ["SLURM_NODEID"]) * n + i, int(os.environ["SLURM_NNODES"]) * n, i, launch)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--launch", choices=["task", "spawn"])
+    args = parser.parse_args()
+    if args.launch == "spawn":
+        torch.multiprocessing.spawn(spawned, args=("spawn",), nprocs=torch.cuda.device_count())
+    else:
+        probe(int(os.environ["SLURM_PROCID"]), int(os.environ["SLURM_NTASKS"]),
+              int(os.environ["SLURM_LOCALID"]) % torch.cuda.device_count(), args.launch)
 
 
 if __name__ == "__main__":

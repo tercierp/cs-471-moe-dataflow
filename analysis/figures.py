@@ -5,7 +5,7 @@
 Every figure also writes the numbers it plots as <name>.csv next to the PDF, so the
 text can quote them and a reviewer can check them.
 
-    breakdown   Eq. 1 per step from the kernel traces (analysis/trace_breakdown.py):
+    breakdown   Eq. 1 per step from the T2 kernel traces (sweep t2, analysis/trace_breakdown.py):
                 compute by kernel family, NCCL transfer, NCCL waiting, idle GPU.
     roofline    measured kernel families on the H100 roofline (P from
                 benchmarks/gemm_peak.py, B from benchmarks/hbm_peak.py), with their
@@ -50,8 +50,15 @@ LABELS = {
     "hyper_connection": "Hyper-connections", "quant_norm_act": "Quant., norms, act.", "other": "Other kernels",
     "nccl_transfer": "All-reduce transfer", "nccl_wait": "All-reduce waiting", "idle": "GPU idle",
 }
+# The T2 trace points (benchmarks/sweep.py, set t2), in plotting order.
 POINTS = {"b1_i512_o128": "Decode\nbatch 1", "b8_i512_o128": "Decode\nbatch 8",
+          "b32_i512_o128": "Decode\nbatch 32", "b128_i512_o128": "Decode\nbatch 128",
           "b1_i512_o1": "Prefill\n512 tok.", "b1_i8192_o1": "Prefill\n8192 tok."}
+
+
+def shape(point):
+    """(batch, input, output) of a point name such as b8_i512_o128."""
+    return tuple(int(part[1:]) for part in point.split("_"))
 
 plt.rcParams.update({"font.size": 9, "axes.spines.top": False, "axes.spines.right": False,
                      "pdf.fonttype": 42, "figure.dpi": 150})
@@ -70,16 +77,21 @@ def save(fig, name, rows):
 
 
 def trace_runs():
-    """{(layout, topology): trace_summary rows by point}, latest run per configuration."""
-    runs = {}
-    for summary in sorted(SWEEPS.glob("*-torchprof/trace_summary.csv")):
-        if summary.parent.name.count("-") != 3:   # T7 variants (-ncclring-torchprof, ...) are not T2
-            continue
-        job, layout, topology = summary.parent.name.split("-")[:3]
-        with summary.open() as f:
-            runs[(layout, topology)] = {r["point"]: {k: (float(v) if k not in ("point", "phase") else v)
-                                                     for k, v in r.items()} for r in csv.DictReader(f)}
-    return runs
+    """{(layout, topology): trace_summary rows by point}. T2 traces only (sweep t2, full
+    warm-up, off excluded nodes; T7's are sweep trace); per point, the first run by job ID
+    that has it, so a top-up run fills only the points the first one lacks."""
+    folders = defaultdict(list)
+    for summary in SWEEPS.glob("*-torchprof/trace_summary.csv"):
+        if measured(summary.parent, "t2"):
+            folders[tuple(summary.parent.name.split("-")[1:3])].append(summary.parent)
+    runs = defaultdict(dict)
+    for config, found in folders.items():
+        for run in first_runs(found, n=len(found)):
+            with (run / "trace_summary.csv").open() as f:
+                for r in csv.DictReader(f):
+                    runs[config].setdefault(r["point"], {k: (float(v) if k not in ("point", "phase") else v)
+                                                         for k, v in r.items()})
+    return dict(runs)
 
 
 def breakdown():
@@ -88,8 +100,10 @@ def breakdown():
              "nccl_transfer", "nccl_wait", "idle"]
     configs = sorted(runs, key=lambda c: (c[1], c[0] != "TP8"))
     rows = []
-    fig, axes = plt.subplots(1, 2, figsize=(7.2, 2.8), gridspec_kw={"width_ratios": [1, 1]})
-    for ax, points in zip(axes, (["b1_i512_o128", "b8_i512_o128"], ["b1_i512_o1", "b1_i8192_o1"])):
+    decode = [p for p in POINTS if shape(p)[2] > 1]
+    prefill = [p for p in POINTS if shape(p)[2] == 1]
+    fig, axes = plt.subplots(1, 2, figsize=(7.2, 2.8), gridspec_kw={"width_ratios": [len(decode), len(prefill)]})
+    for ax, points in zip(axes, (decode, prefill)):
         x, ticks = 0, []
         for point in points:
             for cfg in configs:
@@ -104,20 +118,20 @@ def breakdown():
                            width=0.8, label=LABELS[k] if (point, cfg) == (points[0], configs[0]) else None)
                     bottom += vals[k]
                 ax.text(x, bottom, f"{bottom:.1f}" if bottom < 100 else f"{bottom:.0f}", ha="center",
-                        va="bottom", fontsize=7)
+                        va="bottom", fontsize=5.5)
                 ticks.append((x, f"{cfg[0]}\n{cfg[1].replace('x', '×')}"))
                 rows.append({"layout": cfg[0], "topology": cfg[1], "point": point, "gpu_span_ms": r["gpu_span"],
                              **{f"{k}_ms": round(v, 3) for k, v in vals.items()}})
                 x += 1
             x += 0.6
-        ax.set_xticks([t for t, _ in ticks], [l for _, l in ticks], fontsize=7)
+        ax.set_xticks([t for t, _ in ticks], [l for _, l in ticks], fontsize=5.5)
         ax.set_ylabel("Time per step on the GPU (ms)")
         # Phase labels under the configuration ticks.
         per = len([c for c in configs if point in runs[c]])
         for i, point in enumerate(points):
-            ax.annotate(POINTS[point].replace("\n", " "), xy=((i * (per + 0.6) + (per - 1) / 2), 0),
-                        xycoords=("data", "axes fraction"), xytext=(0, -30), textcoords="offset points",
-                        ha="center", fontsize=8, fontweight="bold")
+            ax.annotate(POINTS[point], xy=((i * (per + 0.6) + (per - 1) / 2), 0),
+                        xycoords=("data", "axes fraction"), xytext=(0, -24), textcoords="offset points",
+                        ha="center", va="top", fontsize=7, fontweight="bold")
     handles, labels = axes[0].get_legend_handles_labels()
     fig.legend(handles, labels, loc="upper center", ncol=5, fontsize=7, frameon=False, bbox_to_anchor=(0.5, 1.12))
     fig.tight_layout()
@@ -151,8 +165,8 @@ def roofline():
     # Trace families -> roofline families. KDA's recurrent state belongs to the
     # attention kernels, not to its projections, so it is left out of "gemm".
     gemm_fams = ("kda", "mla", "mla_indexer", "dense_mlp", "shared_expert", "lm_head", "router")
-    shapes = {"b1_i512_o128": ("decode", 1, 1), "b8_i512_o128": ("decode", 8, 8),
-              "b1_i512_o1": ("prefill", 512, 1), "b1_i8192_o1": ("prefill", 8192, 1)}
+    # (phase, tokens in the pass, requests): a decode step of batch b passes b tokens.
+    shapes = {p: ("decode", b, b) if o > 1 else ("prefill", i, 1) for p in POINTS for b, i, o in [shape(p)]}
     rows = []
     fig, ax = plt.subplots(figsize=(3.6, 2.8))
     ridge = p / b
@@ -160,7 +174,7 @@ def roofline():
     ax.text(ridge, p / 1e12 * 1.25, f"ridge {ridge:.0f} FLOP/B", fontsize=7, ha="center")
     ax.text(1.5, 1.5 * b / 1e12 * 1.6, f"HBM {b / 1e12:.2f} TB/s", fontsize=7, rotation=33)
     ax.text(1500, p / 1e12 * 0.6, f"FP8 {p / 1e15:.2f} PFLOP/s", fontsize=7, ha="center")
-    markers = {"b1_i512_o128": "o", "b8_i512_o128": "s", "b1_i512_o1": "^", "b1_i8192_o1": "D"}
+    markers = dict(zip(POINTS, "osvP^D"))
     for (layout, topology), points in sorted(runs.items()):
         if topology != "2x4":
             continue
