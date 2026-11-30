@@ -101,14 +101,16 @@
     \begin{tabular}{@{}lp{0.78\linewidth}@{}}
         \textbf{T2} & kernel traces: decode batch 1-128, prefill 512 and 8192 tokens \\
         \textbf{T3} & prefill 16-1024 tokens. A prompt joining a decode batch \\
-        \textbf{T4} & batch 1-128 $\times$ input 512-32K, 5 runs per point \\
+        \textbf{T4} & batch 1-128 $\times$ input 512-32K, 5 runs per point; 1024 output at 512 \\
         \textbf{T5} & real prompts (SPEED-Bench) vs random tokens, same server \\
         \textbf{T6} & fixes: CUDA graphs to 1024 tokens, expert load balancing \\
         \textbf{T7} & 4-node all-reduce: NCCL settings, CPU load, process layout \\
     \end{tabular}
 
     \vspace{4mm}
-    269 GPU-hours, 129 jobs, both layouts on both topologies.
+    691 GPU-hours, 371 jobs, 26.7\,kg eCO$_2$, both layouts on both topologies.
+    {\color{red}[pending: add Paul's jobs]}
+
 
     \vspace{4mm}
     \textbf{Every server compiles all its FP8 kernels at startup.} Otherwise the first step of a
@@ -186,7 +188,7 @@
     \includegraphics[width=\linewidth]{t4_winner.pdf}
 
     \vspace{3mm}
-    TP8 leads by 6-9\% at small batches; TEP8 has a 1-3\% shorter TTFT for long single prompts. TEP8 waits for the GPU with the most active
+    TP8 leads by 6-9\% at small batches, also with 1024 output tokens; TEP8 has a 1-3\% shorter TTFT for long single prompts. TEP8 waits for the GPU with the most active
     experts, 2.6$\times$ the mean at batch 1: what random routing gives at each step, so \textbf{a balancer
     using past load cannot help} (vLLM's EPLB: up to +3\%).
 
