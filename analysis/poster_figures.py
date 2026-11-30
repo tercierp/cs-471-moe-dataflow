@@ -30,11 +30,19 @@ OUT = REPO / "submisisons/figures"
 SWEEPS = REPO / "results/sweeps"
 BLUE, ORANGE, RED, PINK, GREEN, GREY = "#4C72B0", "#DD8452", "#C44E52", "#F2A6A8", "#55A868", "#AAAAAA"
 
-# All-reduce model (analysis/predict_comm.py) for the 8192-token pass: exact on 2x4. On 4x2,
-# 90 x the 64 MiB all-reduce of the T7 nccl-tests runs alone on their nodes (5 runs, 2 repeats
-# each: 4.39-4.57 ms, analysis/repeat_stats.py); the earlier 4x2 baselines shared nodes or did
-# not record it (report, Section "Topology").
-MODEL_MS = {"2x4": (199.8, 199.8), "4x2": (395.0, 411.4)}
+
+def model_ms():
+    """{topology: (min, max)} of the all-reduce model's transfer for the 8192-token TP8 pass,
+    over the nccl-tests baselines of each topology (results/predictions, analysis/predict_comm.py)."""
+    found = {}
+    with (REPO / "results/predictions/comm_per_pass.csv").open() as f:
+        for r in csv.DictReader(f):
+            if r["layout"] == "TP8" and r["tokens"] == "8192":
+                found.setdefault(r["topology"], []).append(float(r["t_comm_ms"]))
+    return {topo: (min(v), max(v)) for topo, v in found.items()}
+
+
+MODEL_MS = model_ms()
 T5_POINTS = [(1, 512), (8, 512), (32, 4096), (128, 512)]
 EXPERT_BYTES, GPUS, HBM_BPS, MOE_LAYERS = 25e6, 8, 2.28e12, 42
 STALL_MS = 5000  # as aggregate_runs.py
@@ -141,7 +149,7 @@ def topology():
         c0 = parts[0][2](r)
         ax.plot([c0 + lo, c0 + hi], [y + 0.36, y + 0.36], color="black", lw=2.2, solid_capstyle="butt")
         ax.plot([c0 + lo, c0 + lo], [y + 0.3, y + 0.42], color="black", lw=1)
-        ax.text(c0 + hi + 10, y + 0.36, "model " + (f"{lo:.0f}" if lo == hi else f"{lo:.0f}-{hi:.0f}"),
+        ax.text(c0 + hi + 10, y + 0.36, "model " + (f"{lo:.0f}" if round(lo) == round(hi) else f"{lo:.0f}-{hi:.0f}"),
                 va="center", fontsize=7)
         out.append({"topology": topo, **{label: round(get(r), 1) for label, _, get in parts},
                     "model_lo_ms": lo, "model_hi_ms": hi})
@@ -223,14 +231,16 @@ def t5():
 
 def roofline():
     """The report's roofline (roofline.csv) drawn wide, to fill a block's width under the
-    breakdown instead of sitting beside text: points labelled in place, legend on the right."""
+    breakdown instead of sitting beside text, legend on the right."""
     from matplotlib.lines import Line2D
     p, b = 1.453e15, 2.282e12  # measured FP8 GEMM and HBM peaks (figures.peaks)
     rows = list(csv.DictReader((OUT / "roofline.csv").open()))
     colors = {"moe": BLUE, "gemm": GREEN}
-    markers = {"b1_i512_o128": "o", "b8_i512_o128": "s", "b1_i512_o1": "^", "b1_i8192_o1": "D"}
+    # One marker per trace point, in the report figure's order and shapes (figures.POINTS).
     names = {"b1_i512_o128": "decode, batch 1", "b8_i512_o128": "decode, batch 8",
+             "b32_i512_o128": "decode, batch 32", "b128_i512_o128": "decode, batch 128",
              "b1_i512_o1": "prefill 512", "b1_i8192_o1": "prefill 8192"}
+    markers = dict(zip(names, "osvP^D"))
     fig, ax = plt.subplots(figsize=(7.2, 2.5))
     ridge = p / b
     ax.axvspan(0.5, ridge, color="#EEF2F6", zorder=0)
@@ -243,11 +253,6 @@ def roofline():
         ax.scatter(float(r["intensity"]), float(r["tflops"]), marker=markers[r["point"]], s=34,
                    color=colors[r["family"]], edgecolor="black" if r["layout"] == "TEP8" else "none",
                    linewidth=0.8, zorder=3)
-    # One label per shape, beside the point it names (intensity, TFLOP/s, offset in points).
-    labels = {"b1_i512_o128": (2.0, 1.4, (8, -3)), "b8_i512_o128": (9.3, 7.7, (8, -3)),
-              "b1_i512_o1": (38.1, 67, (8, -10)), "b1_i8192_o1": (418.9, 520, (8, -3))}
-    for point, (x, y, off) in labels.items():
-        ax.annotate(names[point], (x, y), xytext=off, textcoords="offset points", fontsize=7.5, color="#333333")
     ax.set_xscale("log")
     ax.set_yscale("log")
     ax.set_xlim(0.5, 3000)
@@ -257,7 +262,8 @@ def roofline():
               Line2D([], [], marker="o", linestyle="", color=GREEN, label="Other GEMMs"),
               Line2D([], [], marker="o", linestyle="", markerfacecolor="white", markeredgecolor="black",
                      label="black edge: TEP8")]
-    ax.legend(handles=legend, fontsize=7.5, frameon=False, loc="upper left", bbox_to_anchor=(1.0, 1.0))
+    legend += [Line2D([], [], marker=m, linestyle="", color="gray", label=names[k]) for k, m in markers.items()]
+    ax.legend(handles=legend, fontsize=7, frameon=False, loc="upper left", bbox_to_anchor=(1.0, 1.05))
     save(fig, "p_roofline")
 
 

@@ -34,6 +34,7 @@ Sets:
              millisecond timestamps and logs each request when it reaches the engine. Saves
              per-request TTFTs (--save-detailed), each step's log time in the steps CSV, and
              <name>.requests.csv (arrival of each request); read with analysis/ttft_order.py.
+    o1024    T4's 512-token points with 1024 output tokens, batch 1 to 128 (PLAN item 4)
     all      grid + prefill
 """
 
@@ -88,7 +89,8 @@ def points(matrix, which):
             "t3": [(1, p, 1) for p in T3_STANDALONE],
             "t5": T5_POINTS,
             "stall": [(128, 512, 128), (32, 4096, 128)],
-            "ttft": [(8, 32768, 128)]}
+            "ttft": [(8, 32768, 128)],
+            "o1024": [(b, 512, 1024) for b in (1, 8, 32, 128)]}
     # Cheapest first: a time-limited job finishes as many points as it can.
     return sorted(dict.fromkeys(sets[which]), key=lambda p: p[0] * (p[1] + p[2]))
 
@@ -275,7 +277,7 @@ def run_point(args, out, writer, capacity, batch, input_len, output_len, text="r
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("set", choices=["grid", "prefill", "smoke", "trace", "t2", "t4", "t3", "t5", "stall", "ttft", "all"])
+    parser.add_argument("set", choices=["grid", "prefill", "smoke", "trace", "t2", "t4", "t3", "t5", "stall", "ttft", "o1024", "all"])
     parser.add_argument("--layout", required=True)
     parser.add_argument("--base-url", required=True)
     parser.add_argument("--server-log", type=Path, required=True)

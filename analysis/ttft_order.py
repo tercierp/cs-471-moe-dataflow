@@ -48,7 +48,9 @@ def one_text(run, text):
     with (run / f"{name}.steps.csv").open() as f:
         steps = list(csv.DictReader(f))
     with (run / f"{name}.requests.csv").open() as f:
-        arrivals = sorted(seconds(r["log_time"]) for r in csv.DictReader(f))
+        # Completions only: with random tokens the benchmark client first calls the server's
+        # tokenize endpoint once (a "tokenize-" request), which is not a timed request.
+        arrivals = sorted(seconds(r["log_time"]) for r in csv.DictReader(f) if r["request"].startswith("cmpl-"))
     if not ttfts or not arrivals or not steps or "log_time" not in steps[0]:
         print(f"{text}: missing per-request TTFTs, arrivals or step times")
         return None

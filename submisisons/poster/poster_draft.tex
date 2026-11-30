@@ -58,10 +58,10 @@
     {\Large\bfseries The GPUs behave as the roofline says. The serving software decides where the time goes.}
 
     \vspace{10mm}
-    \keynum{+315\,ms}{4 nodes instead of 2, per 8192-token\\prefill: all of it all-reduce transfer}\hfill
+    \keynum{+301\,ms}{4 nodes instead of 2, per 8192-token\\prefill: all of it all-reduce transfer}\hfill
     \keynum{3-4$\times$}{longer decode step when a 16-token\\prompt joins: it leaves the decode graph}\hfill
     \keynum{+10\%}{decode step with real prompts: about\\the cost of the extra experts they read}\hfill
-    \keynum{40\%}{throughput lost on 4 half nodes,\\while TP8 vs TEP8 moves it under 9\%}
+    \keynum{43\%}{throughput lost on 4 half nodes,\\while TP8 vs TEP8 moves it under 10\%}
 }
 
 \begin{columns}
@@ -99,12 +99,12 @@
 
 \block{Experiments}{
     \begin{tabular}{@{}lp{0.78\linewidth}@{}}
-        \textbf{T2} & kernel traces: decode batch 1 and 8, prefill 512 and 8192 tokens \\
+        \textbf{T2} & kernel traces: decode batch 1-128, prefill 512 and 8192 tokens \\
         \textbf{T3} & prefill 16-1024 tokens. A prompt joining a decode batch \\
         \textbf{T4} & batch 1-128 $\times$ input 512-32K, 5 runs per point \\
         \textbf{T5} & real prompts (SPEED-Bench) vs random tokens, same server \\
         \textbf{T6} & fixes: CUDA graphs to 1024 tokens, expert load balancing \\
-        \textbf{T7} & 4-node all-reduce: NCCL settings, CPU and GPU load \\
+        \textbf{T7} & 4-node all-reduce: NCCL settings, CPU load, process layout \\
     \end{tabular}
 
     \vspace{4mm}
@@ -127,8 +127,8 @@
 
     \vspace{4mm}
     \begin{minipage}[t]{0.48\linewidth}
-        \textbf{Decode} sits at 1-9 FLOP/B, two orders below the ridge (637). Routed experts are only
-        1.3 of 10\,ms at batch 1.
+        \textbf{Decode} stays far below the ridge (637): 1-13 FLOP/B for experts up to batch 128.
+        Routed experts are only 1.3 of 10\,ms at batch 1.
     \end{minipage}\hfill
     \begin{minipage}[t]{0.48\linewidth}
         \textbf{8192-token prefill}: 241\,ms compute, 200\,ms all-reduce, no overlap. Experts turn
@@ -143,19 +143,19 @@
     \includegraphics[width=\linewidth]{t6.pdf}
 
     \vspace{4mm}
-    By default vLLM stops replaying CUDA graphs at 256 tokens: past it, a pass jumps by 67\,ms of CPU
-    kernel launches. \textbf{Capturing graphs to 1024 tokens nearly halves it} (129 $\to$ 74\,ms at 512) for 8\%
+    By default vLLM stops replaying CUDA graphs at 256 tokens: past it, a pass jumps by 66\,ms of CPU
+    kernel launches. \textbf{Capturing graphs to 1024 tokens nearly halves it} (132 $\to$ 74\,ms at 512) for 8\%
     of the KV cache. A 16-token prompt joining decode still adds 26-31\,ms, which we attribute to attention
     running outside the graph: this model's attention backend cannot graph mixed steps (red: no graphs at all).
 }
 
 \block{Takeaways}{
     \begin{itemize}
-        \item Serve on as few nodes as possible, with TP8.
+        \item Serve on as few nodes as possible, with TP8 at small batches.
         \item Raise vLLM's CUDA-graph size past your prefill sizes: nearly half the time for 8\% of the cache.
         \item vLLM: full graphs for mixed steps in the MLA attention backend, and TEP8's grouped expert
         kernels under TP8.
-        \item Calibrate multi-node all-reduce models inside the running server: isolated tests miss 25\% on 4 nodes.
+        \item Calibrate multi-node all-reduce models with processes started as the server starts them: one process per GPU misses 25\% on 4 nodes.
     \end{itemize}
 }
 
@@ -166,10 +166,11 @@
     \includegraphics[width=\linewidth]{p_topology.pdf}
 
     \vspace{3mm}
-    Compute and waiting do not move. Our model is exact on two nodes but 21-31\% short on four: large
-    all-reduces run 25\% slower inside the server than alone. NCCL settings, alternating
-    with compute and memory pressure do not explain it. Only 32 busy loops per node slowed an
-    isolated all-reduce as much, in 4 of 5 runs (T7).
+    Compute and waiting do not move. Our model is within 10\% on two nodes but 23-28\% short on four.
+    \textbf{The cause is how vLLM starts its GPU workers}: one process per node spawns one per GPU.
+    Launched that way, an isolated 64\,MiB all-reduce takes 5.4-5.6\,ms, as in the server; with one
+    process per GPU, as in \texttt{nccl-tests}, 4.4-4.6\,ms. NCCL settings, alternating with compute,
+    memory pressure and CPU load do not explain it (T7).
 }
 
 \block{Real prompts cost about their extra expert reads}{
@@ -181,16 +182,16 @@
     that.
 }
 
-\block{TP8 matches or beats TEP8}{
+\block{TP8 leads at small batches}{
     \includegraphics[width=\linewidth]{t4_winner.pdf}
 
     \vspace{3mm}
-    TP8 leads by 6-8\% at small batches and ties elsewhere. TEP8 waits for the GPU with the most active
+    TP8 leads by 6-9\% at small batches; TEP8 has a 1-3\% shorter TTFT for long single prompts. TEP8 waits for the GPU with the most active
     experts, 2.6$\times$ the mean at batch 1: what random routing gives at each step, so \textbf{a balancer
-    using past load cannot help} (vLLM's EPLB: up to +2\%).
+    using past load cannot help} (vLLM's EPLB: up to +3\%).
 
     \vspace{3mm}
-    \verdict{H2 does not hold: topology matters far more than layout.}
+    \verdict{H2: {\color{red}[pending: verdict]} Topology matters far more than layout.}
 }
 
 \end{columns}

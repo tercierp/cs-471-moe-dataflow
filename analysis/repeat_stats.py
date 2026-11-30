@@ -1,6 +1,6 @@
 """Medians and ranges over repeated runs for the draft's numbers that no figure covers:
-T6's expert load balancing (EPLB), T7's all-reduce settings, and the compute and
-bandwidth ceilings of the roofline.
+T6's expert load balancing (EPLB), 1024 output tokens against 128 (PLAN item 4), T7's
+all-reduce settings, and the compute and bandwidth ceilings of the roofline.
 
     python3 analysis/repeat_stats.py
 
@@ -19,7 +19,7 @@ ID (analysis/run_filter.py).
                  medians over the kernels in the raw traces, so they differ slightly.
     T7 probes    64 MiB all-reduce in nccl-tests (results/nccl/<job>-4x2-t7/) per condition,
                  and in the PyTorch probe (<job>-<NxG>-interleave.jsonl) per pattern. Only runs
-                 whose env.txt shows no other job on their nodes count. PLAN item 3's
+                 whose env.txt shows no other GPU job on their nodes count. PLAN item 3's
                  nccl-tests runs, with a CPU sampler on every node (cores.txt), are shown apart.
     Ceilings     best FP8 and BF16 square GEMM per GPU (results/gemm/<job>-<node>.jsonl), and
                  the HBM read bandwidth every job measures (hbm_peak.jsonl, test "sum").
@@ -57,14 +57,19 @@ def show(label, values, unit="ms", digits=2):
 
 
 def alone(env, job):
-    """True if every node-sharing check in env.txt lists only this job, None if it has none."""
+    """True if every node-sharing check in env.txt lists no other job with GPUs, None if it
+    has none. Jobs without GPUs (gpus=N/A) are allowed: a 4x2 job takes half of each node,
+    and from 5116500 on another user's CPU-only job shared kh033 with every 4x2 job. The
+    runs it shared fall within the ranges of the runs alone of the same setting (T7 server
+    traces, 4x2 baselines), so they count; the report says so."""
     checked, inside = False, False
     for line in env.read_text(errors="replace").splitlines():
         if line.startswith("--- running jobs"):
             checked = inside = True
         elif line.startswith("---"):
             inside = False
-        elif inside and line.split() and line.split()[0].isdigit() and line.split()[0] != job:
+        elif (inside and line.split() and line.split()[0].isdigit() and line.split()[0] != job
+              and "gpus=N/A" not in line):
             return False
     return True if checked else None
 
@@ -96,6 +101,40 @@ def eplb():
                     if ms is not None:
                         values[run.name.split("-")[0]] = ms
             show(name, values)
+
+
+def o1024():
+    """PLAN item 4: T4's 512-token points with 1024 output tokens (sweep o1024, first 3 runs per
+    layout, 2x4) against the same points with 128 (T4, first 5 runs): TPOT, full-batch decode
+    step and output throughput, and TEP8 over TP8. Throughput is combined as everywhere else:
+    harmonic mean over runs (each run does the same work)."""
+    print("Output 1024 against 128: 512-token inputs, random tokens, 2x4")
+    runs = {(layout, out): first_runs([r for r in SWEEPS.glob(f"*-{layout}-2x4") if measured(r, sweep)], n)
+            for layout in ("TP8", "TEP8") for out, sweep, n in ((128, "t4", 5), (1024, "o1024", 3))}
+    for batch in (1, 8, 32, 128):
+        print(f" b{batch}_i512")
+        centre = {}
+        for out in (128, 1024):
+            for layout in ("TP8", "TEP8"):
+                tpot, step, tput = {}, {}, {}
+                for run in runs[(layout, out)]:
+                    job = run.name.split("-")[0]
+                    for r in summary_rows(run):
+                        if (r["batch"], r["input_len"], r["output_len"]) == (str(batch), "512", str(out)):
+                            tpot[job], tput[job] = float(r["median_tpot_ms"]), float(r["output_throughput"])
+                            ms = full_batch_decode_ms(run, batch, 512, out)
+                            if ms is not None:
+                                step[job] = ms
+                show(f"{layout}, output {out}, TPOT", tpot)
+                show(f"{layout}, output {out}, decode step", step)
+                if tput:
+                    hmean = len(tput) / sum(1 / v for v in tput.values())
+                    print(f"  {f'{layout}, output {out}, tokens/s':<38} {len(tput)} runs  harmonic mean {hmean:.0f}"
+                          f"  range {min(tput.values()):.0f}-{max(tput.values()):.0f}")
+                    centre[(layout, out)] = (statistics.median(tpot.values()), hmean)
+            if ("TP8", out) in centre and ("TEP8", out) in centre:
+                (t_tp, q_tp), (t_te, q_te) = centre[("TP8", out)], centre[("TEP8", out)]
+                print(f"  TEP8 / TP8, output {out}: TPOT {t_te / t_tp:.3f}, throughput {q_te / q_tp:.3f}")
 
 
 def t7_server():
@@ -158,7 +197,7 @@ def nccl_time_ms(path):
 
 
 def t7_probes():
-    print("T7 probes: one 64 MiB all-reduce over 8 GPUs, runs alone on their nodes")
+    print("T7 probes: one 64 MiB all-reduce over 8 GPUs, no other GPU job on their nodes")
     # PLAN item 3's runs (they write cores.txt) ran a CPU sampler on every node during all
     # conditions: shown apart, so they do not join the T7 runs the draft cites.
     conditions, sampled, skipped = defaultdict(dict), defaultdict(dict), []
@@ -231,10 +270,10 @@ def stall_check():
     """Engine steps over STALL_MS in the warm-up runs outside T4 (aggregate_runs.py checks T4):
     with full warm-up there should be none. Profiled runs are left out: the profiler writes its
     trace inside long steps."""
-    print(f"Engine stalls (steps over {STALL_MS / 1000:.0f} s) in warm-up runs of T3, T5 and EPLB")
+    print(f"Engine stalls (steps over {STALL_MS / 1000:.0f} s) in warm-up runs of T3, T5, EPLB and output 1024")
     found = 0
     for run in sorted(SWEEPS.iterdir()):
-        if not run.is_dir() or "torchprof" in run.name or not any(measured(run, s) for s in ("t3", "t5")):
+        if not run.is_dir() or "torchprof" in run.name or not any(measured(run, s) for s in ("t3", "t5", "o1024")):
             continue
         for path in sorted(run.glob("*.steps.csv")):
             with path.open() as f:
@@ -251,6 +290,8 @@ def main():
     stall_check()
     print()
     eplb()
+    print()
+    o1024()
     print()
     t7_server()
     print()
