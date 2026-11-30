@@ -1,0 +1,3 @@
+layout,text,batch,input_len,output_len,status,mean_ttft_ms,median_ttft_ms,p99_ttft_ms,mean_tpot_ms,median_tpot_ms,p99_tpot_ms,mean_itl_ms,output_throughput,total_token_throughput,decode_steps,full_batch_share,median_decode_step_ms,max_prefill_step_ms,start_epoch,end_epoch,tag,completed
+TEP8,random,8,32768,128,ok,5463.823,4547.99,14329.369,86.309,92.679,113.043,86.309,62.157,15974.265,441,0.896,16.56,465.27,1795988846.6,1795988939.7,,32
+TEP8,speed,8,32768,128,ok,5059.228,4084.126,14076.523,88.601,95.727,111.964,88.601,62.59,16085.551,437,0.904,16.85,460.44,1795988985.0,1795989075.6,,32

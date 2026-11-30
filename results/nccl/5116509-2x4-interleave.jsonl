@@ -1,0 +1,8 @@
+INFO 11-29 14:35:26 [pynccl.py:120] vLLM is using nccl==2.30.7
+{"pattern": "back_to_back", "world": 8, "nodes": 2, "min_over_ranks": "per_iteration", "gap_ms": 0, "median_ms": 2.188, "p10_ms": 2.169, "p90_ms": 2.203}
+{"pattern": "gemm", "world": 8, "nodes": 2, "min_over_ranks": "per_iteration", "gap_ms": 2.68, "median_ms": 2.18, "p10_ms": 2.153, "p90_ms": 2.199}
+{"pattern": "sleep", "world": 8, "nodes": 2, "min_over_ranks": "per_iteration", "gap_ms": 2.68, "median_ms": 2.182, "p10_ms": 2.167, "p90_ms": 2.209}
+{"pattern": "pynccl_gemm", "world": 8, "nodes": 2, "min_over_ranks": "per_iteration", "gap_ms": 2.68, "median_ms": 2.187, "p10_ms": 2.168, "p90_ms": 2.205}
+{"pattern": "mem90_gemm", "world": 8, "nodes": 2, "min_over_ranks": "per_iteration", "gap_ms": 2.68, "median_ms": 2.188, "p10_ms": 2.174, "p90_ms": 2.206}
+{"pattern": "back_to_back", "world": 8, "nodes": 2, "min_over_ranks": "per_iteration", "gap_ms": 0, "median_ms": 2.211, "p10_ms": 2.178, "p90_ms": 2.233}
+NCCL version 2.30.7+cuda12.9

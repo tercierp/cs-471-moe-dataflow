@@ -1,0 +1,62 @@
+pid,name,allowed,cmdline
+736884,slurm_script,0-63,/bin/bash /var/spool/slurmd/job5122899/slurm_script TP8
+736947,srun,0-63,"srun --overlap --ntasks-per-node=1 bash -c 
+        nvidia-smi dmon -d 1 -o DT --format csv,nounit --gpm-metrics 1,2,3,5,10,60,61 \
+            > ""$0/gpm-$(hostname -s).csv"" /home/schopra/cs-471-moe-d"
+736950,srun,0-63,"srun --overlap --ntasks-per-node=1 bash -c 
+        nvidia-smi dmon -d 1 -o DT --format csv,nounit --gpm-metrics 1,2,3,5,10,60,61 \
+            > ""$0/gpm-$(hostname -s).csv"" /home/schopra/cs-471-moe-d"
+737008,bash,0-47,"/usr/bin/bash -c 
+        nvidia-smi dmon -d 1 -o DT --format csv,nounit --gpm-metrics 1,2,3,5,10,60,61 \
+            > ""$0/gpm-$(hostname -s).csv"" /home/schopra/cs-471-moe-dataflow/results/sweeps/512"
+737021,nvidia-smi,0-47,"nvidia-smi dmon -d 1 -o DT --format csv nounit --gpm-metrics 1,2,3,5,10,60,61"
+737185,srun,0-63,"srun --overlap --kill-on-bad-exit=1 bash -c 
+    source ""$SLURM_SUBMIT_DIR/slurm/env.sh""
+    extra=""""
+    [[ $SLURM_NODEID != 0 ]] && extra=""--headless""
+    prof=""""
+    if [[ -n ${NSYS:-} ]]; then
+   "
+737189,srun,0-63,"srun --overlap --kill-on-bad-exit=1 bash -c 
+    source ""$SLURM_SUBMIT_DIR/slurm/env.sh""
+    extra=""""
+    [[ $SLURM_NODEID != 0 ]] && extra=""--headless""
+    prof=""""
+    if [[ -n ${NSYS:-} ]]; then
+   "
+737218,bash,0-47,"/usr/bin/bash -c 
+    source ""$SLURM_SUBMIT_DIR/slurm/env.sh""
+    extra=""""
+    [[ $SLURM_NODEID != 0 ]] && extra=""--headless""
+    prof=""""
+    if [[ -n ${NSYS:-} ]]; then
+        mkdir -p ""$SWEEP_OUT/n"
+737231,starter,0-47,Apptainer runtime parent: vllm-f8649f17426c.sif
+737255,vllm,0-47,/usr/bin/python3 /usr/local/bin/vllm serve zai-org/GLM-5.3-Flash --revision 46a050bec13002ad29ee795c16e61cf4fa3c4a9c --tensor-parallel-size 8 --nnodes 2 --master-addr kh008 --master-port 29500 --max-m
+737269,squashfuse_ll,0-47,"/usr/libexec/apptainer/bin/squashfuse_ll -f -o allow_other,ro,uid=308908,gid=30257,offset=49152 /proc/self/fd/3 /var/lib/apptainer/mnt/session/rootfs"
+737542,python3,0-47,/usr/bin/python3 -c from multiprocessing.resource_tracker import main;main(73)
+737543,VLLM::EngineCor,0-47,VLLM::EngineCore
+737694,VLLM::Worker_TP,0-47,VLLM::Worker_TP0
+737837,VLLM::Worker_TP,0-47,VLLM::Worker_TP1
+737923,VLLM::Worker_TP,0-47,VLLM::Worker_TP2
+738004,VLLM::Worker_TP,0-47,VLLM::Worker_TP3
+741805,srun,0-63,"srun --overlap --ntasks-per-node=1 bash -c 
+        sample=""$SLURM_SUBMIT_DIR/benchmarks/cpu_sample.py""
+        if command -v python3 >/dev/null; then exec python3 ""$sample"" ""$0""; fi
+        source ""$"
+741810,starter,0-63,Apptainer runtime parent: vllm-f8649f17426c.sif
+741817,srun,0-63,"srun --overlap --ntasks-per-node=1 bash -c 
+        sample=""$SLURM_SUBMIT_DIR/benchmarks/cpu_sample.py""
+        if command -v python3 >/dev/null; then exec python3 ""$sample"" ""$0""; fi
+        source ""$"
+741861,python3,0-63,/usr/bin/python3 /home/schopra/cs-471-moe-dataflow/benchmarks/sweep.py trace --layout TP8 --base-url http://kh008:8000 --server-log /home/schopra/cs-471-moe-dataflow/logs/moe-serve-5122899.out --out /
+741875,squashfuse_ll,0-63,"/usr/libexec/apptainer/bin/squashfuse_ll -f -o allow_other,ro,uid=308908,gid=30257,offset=49152 /proc/self/fd/3 /var/lib/apptainer/mnt/session/rootfs"
+741895,python3,0-47,python3 /home/schopra/cs-471-moe-dataflow/benchmarks/cpu_sample.py /home/schopra/cs-471-moe-dataflow/results/sweeps/5122899-TP8-2x4-cpulog
+741902,vllm,0-63,/usr/bin/python3 /usr/local/bin/vllm bench serve --backend vllm --base-url http://kh008:8000 --model zai-org/GLM-5.3-Flash --dataset-name random --random-input-len 512 --random-output-len 1 --random-r
+742316,vllm,0-63,/usr/bin/python3 /usr/local/bin/vllm bench serve --backend vllm --base-url http://kh008:8000 --model zai-org/GLM-5.3-Flash --dataset-name random --random-input-len 512 --random-output-len 1 --random-r
+742539,vllm,0-63,/usr/bin/python3 /usr/local/bin/vllm bench serve --backend vllm --base-url http://kh008:8000 --model zai-org/GLM-5.3-Flash --dataset-name random --random-input-len 512 --random-output-len 128 --random
+742784,vllm,0-63,/usr/bin/python3 /usr/local/bin/vllm bench serve --backend vllm --base-url http://kh008:8000 --model zai-org/GLM-5.3-Flash --dataset-name random --random-input-len 512 --random-output-len 128 --random
+743016,vllm,0-63,/usr/bin/python3 /usr/local/bin/vllm bench serve --backend vllm --base-url http://kh008:8000 --model zai-org/GLM-5.3-Flash --dataset-name random --random-input-len 512 --random-output-len 128 --random
+743328,vllm,0-63,/usr/bin/python3 /usr/local/bin/vllm bench serve --backend vllm --base-url http://kh008:8000 --model zai-org/GLM-5.3-Flash --dataset-name random --random-input-len 512 --random-output-len 128 --random
+743593,vllm,0-63,/usr/bin/python3 /usr/local/bin/vllm bench serve --backend vllm --base-url http://kh008:8000 --model zai-org/GLM-5.3-Flash --dataset-name random --random-input-len 8192 --random-output-len 1 --random-
+743829,vllm,0-63,/usr/bin/python3 /usr/local/bin/vllm bench serve --backend vllm --base-url http://kh008:8000 --model zai-org/GLM-5.3-Flash --dataset-name random --random-input-len 8192 --random-output-len 1 --random-

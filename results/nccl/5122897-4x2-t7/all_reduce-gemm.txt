@@ -1,0 +1,31 @@
+# nccl-tests version 2.21.1 (afd59ab) nccl-headers=23007 nccl-library=23007
+# Collective test starting: all_reduce_perf
+# nThread 1 nGpus 1 minBytes 1048576 maxBytes 134217728 step: 2(factor) warmup iters: 20 iters: 100 agg iters: 1 validation: 1 graph: 0 unalign: 0
+#
+# Using devices
+#  Rank  0 Group  0 Pid 490761 on      kh033 device  0 [0000:03:00] NVIDIA H100
+#  Rank  1 Group  0 Pid 490762 on      kh033 device  1 [0000:04:00] NVIDIA H100
+#  Rank  2 Group  0 Pid 3856990 on      kh042 device  0 [0000:e3:00] NVIDIA H100
+#  Rank  3 Group  0 Pid 3856991 on      kh042 device  1 [0000:e4:00] NVIDIA H100
+#  Rank  4 Group  0 Pid 1727107 on      kh044 device  0 [0000:03:00] NVIDIA H100
+#  Rank  5 Group  0 Pid 1727108 on      kh044 device  1 [0000:e3:00] NVIDIA H100
+#  Rank  6 Group  0 Pid 3943319 on      kh048 device  0 [0000:03:00] NVIDIA H100
+#  Rank  7 Group  0 Pid 3943320 on      kh048 device  1 [0000:e3:00] NVIDIA H100
+#
+#                                                              out-of-place                       in-place
+#       size         count      type   redop    root     time   algbw   busbw  #wrong     time   algbw   busbw  #wrong
+#        (B)    (elements)                               (us)  (GB/s)  (GB/s)             (us)  (GB/s)  (GB/s)        
+     1048576        524288  bfloat16     sum      -1  18081.2    0.06    0.10       0  13524.0    0.08    0.14       0
+     2097152       1048576  bfloat16     sum      -1  4415.53    0.47    0.83       0  4897.17    0.43    0.75       0
+     4194304       2097152  bfloat16     sum      -1  5561.12    0.75    1.32       0  10517.4    0.40    0.70       0
+     8388608       4194304  bfloat16     sum      -1  12660.5    0.66    1.16       0  13072.5    0.64    1.12       0
+    16777216       8388608  bfloat16     sum      -1  15808.4    1.06    1.86       0  14838.0    1.13    1.98       0
+    33554432      16777216  bfloat16     sum      -1  18897.7    1.78    3.11       0  16585.1    2.02    3.54       0
+    67108864      33554432  bfloat16     sum      -1  35913.7    1.87    3.27       0  39293.2    1.71    2.99       0
+   134217728      67108864  bfloat16     sum      -1  79590.7    1.69    2.95       0  76619.1    1.75    3.07       0
+# Out of bounds values : 0 OK
+# Avg bus bandwidth    : 1.80484 
+#
+# Collective test concluded: all_reduce_perf
+#
+

@@ -1,0 +1,12 @@
+INFO 11-29 23:51:31 [pynccl.py:120] vLLM is using nccl==2.30.7
+{"pattern": "back_to_back", "world": 8, "nodes": 4, "min_over_ranks": "per_iteration", "gap_ms": 0, "median_ms": 4.39, "p10_ms": 4.295, "p90_ms": 4.491}
+{"pattern": "gemm", "world": 8, "nodes": 4, "min_over_ranks": "per_iteration", "gap_ms": 2.7, "median_ms": 4.398, "p10_ms": 4.282, "p90_ms": 4.456}
+{"pattern": "sleep", "world": 8, "nodes": 4, "min_over_ranks": "per_iteration", "gap_ms": 2.7, "median_ms": 4.432, "p10_ms": 4.287, "p90_ms": 4.474}
+{"pattern": "pynccl_gemm", "world": 8, "nodes": 4, "min_over_ranks": "per_iteration", "gap_ms": 2.7, "median_ms": 4.368, "p10_ms": 4.262, "p90_ms": 4.449}
+{"pattern": "mem90_gemm", "world": 8, "nodes": 4, "min_over_ranks": "per_iteration", "gap_ms": 2.7, "median_ms": 4.445, "p10_ms": 4.361, "p90_ms": 4.484}
+{"pattern": "back_to_back", "world": 8, "nodes": 4, "min_over_ranks": "per_iteration", "gap_ms": 0, "median_ms": 4.402, "p10_ms": 4.275, "p90_ms": 4.486}
+NCCL version 2.30.7+cuda12.9
+
+[2026-11-29 23:51:24] kh033:471265:471265 [0] ras/client_support.cc:181 (rasClientInitSocket) NCCL WARN Call to bind failed: Address already in use
+
+[2026-11-29 23:51:24] kh033:471322:471322 [1] ras/client_support.cc:181 (rasClientInitSocket) NCCL WARN Call to bind failed: Address already in use

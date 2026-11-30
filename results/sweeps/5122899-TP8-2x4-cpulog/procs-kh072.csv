@@ -1,0 +1,21 @@
+pid,name,allowed,cmdline
+880587,bash,0-47,"/usr/bin/bash -c 
+        nvidia-smi dmon -d 1 -o DT --format csv,nounit --gpm-metrics 1,2,3,5,10,60,61 \
+            > ""$0/gpm-$(hostname -s).csv"" /home/schopra/cs-471-moe-dataflow/results/sweeps/512"
+880594,nvidia-smi,0-47,"nvidia-smi dmon -d 1 -o DT --format csv nounit --gpm-metrics 1,2,3,5,10,60,61"
+880647,bash,0-47,"/usr/bin/bash -c 
+    source ""$SLURM_SUBMIT_DIR/slurm/env.sh""
+    extra=""""
+    [[ $SLURM_NODEID != 0 ]] && extra=""--headless""
+    prof=""""
+    if [[ -n ${NSYS:-} ]]; then
+        mkdir -p ""$SWEEP_OUT/n"
+880663,starter,0-47,Apptainer runtime parent: vllm-f8649f17426c.sif
+880688,vllm,0-47,/usr/bin/python3 /usr/local/bin/vllm serve zai-org/GLM-5.3-Flash --revision 46a050bec13002ad29ee795c16e61cf4fa3c4a9c --tensor-parallel-size 8 --nnodes 2 --master-addr kh008 --master-port 29500 --max-m
+880702,squashfuse_ll,0-47,"/usr/libexec/apptainer/bin/squashfuse_ll -f -o allow_other,ro,uid=308908,gid=30257,offset=49152 /proc/self/fd/3 /var/lib/apptainer/mnt/session/rootfs"
+881045,python3,0-47,/usr/bin/python3 -c from multiprocessing.resource_tracker import main;main(46)
+881046,VLLM::Worker_TP,0-47,VLLM::Worker_TP4
+881062,VLLM::Worker_TP,0-47,VLLM::Worker_TP5
+881094,VLLM::Worker_TP,0-47,VLLM::Worker_TP6
+881166,VLLM::Worker_TP,0-47,VLLM::Worker_TP7
+884474,python3,0-47,python3 /home/schopra/cs-471-moe-dataflow/benchmarks/cpu_sample.py /home/schopra/cs-471-moe-dataflow/results/sweeps/5122899-TP8-2x4-cpulog

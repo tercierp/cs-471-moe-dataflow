@@ -1,0 +1,16 @@
+{"launch": "task", "cores": {"0": "kh033:0-15", "1": "kh033:16-31", "2": "kh042:32-47", "3": "kh042:48-63", "4": "kh044:0-7,16-23", "5": "kh044:32-39,48-55", "6": "kh048:0-15", "7": "kh048:32-43,60-63"}}
+INFO 11-30 01:03:15 [pynccl.py:120] vLLM is using nccl==2.30.7
+{"pattern": "back_to_back", "world": 8, "nodes": 4, "min_over_ranks": "per_iteration", "gap_ms": 0, "median_ms": 4.527, "p10_ms": 4.452, "p90_ms": 4.565, "launch": "task"}
+{"pattern": "gemm", "world": 8, "nodes": 4, "min_over_ranks": "per_iteration", "gap_ms": 2.71, "median_ms": 4.519, "p10_ms": 4.495, "p90_ms": 4.536, "launch": "task"}
+{"pattern": "sleep", "world": 8, "nodes": 4, "min_over_ranks": "per_iteration", "gap_ms": 2.71, "median_ms": 4.395, "p10_ms": 4.348, "p90_ms": 4.42, "launch": "task"}
+{"pattern": "pynccl_gemm", "world": 8, "nodes": 4, "min_over_ranks": "per_iteration", "gap_ms": 2.71, "median_ms": 4.483, "p10_ms": 4.416, "p90_ms": 4.511, "launch": "task"}
+{"pattern": "mem90_gemm", "world": 8, "nodes": 4, "min_over_ranks": "per_iteration", "gap_ms": 2.71, "median_ms": 4.434, "p10_ms": 4.365, "p90_ms": 4.491, "launch": "task"}
+{"pattern": "back_to_back", "world": 8, "nodes": 4, "min_over_ranks": "per_iteration", "gap_ms": 0, "median_ms": 4.55, "p10_ms": 4.489, "p90_ms": 4.572, "launch": "task"}
+{"launch": "spawn", "cores": {"0": "kh033:0-31", "1": "kh033:0-31", "2": "kh042:32-63", "3": "kh042:32-63", "4": "kh044:0-7,16-23,32-39,48-55", "5": "kh044:0-7,16-23,32-39,48-55", "6": "kh048:0-15,32-43,60-63", "7": "kh048:0-15,32-43,60-63"}}
+INFO 11-30 01:03:39 [pynccl.py:120] vLLM is using nccl==2.30.7
+{"pattern": "back_to_back", "world": 8, "nodes": 4, "min_over_ranks": "per_iteration", "gap_ms": 0, "median_ms": 5.632, "p10_ms": 5.514, "p90_ms": 5.688, "launch": "spawn"}
+{"pattern": "gemm", "world": 8, "nodes": 4, "min_over_ranks": "per_iteration", "gap_ms": 2.71, "median_ms": 5.568, "p10_ms": 5.488, "p90_ms": 5.604, "launch": "spawn"}
+{"pattern": "sleep", "world": 8, "nodes": 4, "min_over_ranks": "per_iteration", "gap_ms": 2.71, "median_ms": 5.431, "p10_ms": 5.365, "p90_ms": 5.46, "launch": "spawn"}
+{"pattern": "pynccl_gemm", "world": 8, "nodes": 4, "min_over_ranks": "per_iteration", "gap_ms": 2.71, "median_ms": 5.438, "p10_ms": 5.411, "p90_ms": 5.475, "launch": "spawn"}
+{"pattern": "mem90_gemm", "world": 8, "nodes": 4, "min_over_ranks": "per_iteration", "gap_ms": 2.71, "median_ms": 5.428, "p10_ms": 5.392, "p90_ms": 5.459, "launch": "spawn"}
+{"pattern": "back_to_back", "world": 8, "nodes": 4, "min_over_ranks": "per_iteration", "gap_ms": 0, "median_ms": 5.631, "p10_ms": 5.505, "p90_ms": 5.681, "launch": "spawn"}

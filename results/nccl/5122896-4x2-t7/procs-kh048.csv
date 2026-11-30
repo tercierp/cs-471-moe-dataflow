@@ -1,0 +1,189 @@
+pid,name,allowed,cmdline
+3939445,all_reduce_perf,0-15,/scratch/schopra/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+3939446,all_reduce_perf,"32-43,60-63",/scratch/schopra/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+3939447,python3,"0-15,32-43",python3 /home/schopra/cs-471-moe-dataflow/benchmarks/cpu_sample.py /home/schopra/cs-471-moe-dataflow/results/nccl/5122896-4x2-t7
+3939532,all_reduce_perf,0-15,/scratch/schopra/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+3939533,all_reduce_perf,"32-43,60-63",/scratch/schopra/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+3939608,all_reduce_perf,0-15,/scratch/schopra/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+3939609,all_reduce_perf,"32-43,60-63",/scratch/schopra/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+3939696,all_reduce_perf,0-15,/scratch/schopra/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+3939697,all_reduce_perf,"32-43,60-63",/scratch/schopra/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+3939774,bash,"0-15,32-43","/usr/bin/bash -c 
+        echo ""$(hostname -s) cpu4 loops: nproc=$(nproc) $(grep Cpus_allowed_list /proc/self/status)""
+        for i in $(seq 4); do timeout 300 bash -c ""while :; do :; done"" & done; w"
+3939785,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3939786,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3939787,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3939788,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3939789,bash,"0-15,32-43",bash -c while :; do :; done
+3939790,bash,"0-15,32-43",bash -c while :; do :; done
+3939791,bash,"0-15,32-43",bash -c while :; do :; done
+3939792,bash,"0-15,32-43",bash -c while :; do :; done
+3939859,all_reduce_perf,0-15,/scratch/schopra/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+3939860,all_reduce_perf,"32-43,60-63",/scratch/schopra/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+3939948,bash,"0-15,32-43","/usr/bin/bash -c 
+        echo ""$(hostname -s) cpu8 loops: nproc=$(nproc) $(grep Cpus_allowed_list /proc/self/status)""
+        for i in $(seq 8); do timeout 300 bash -c ""while :; do :; done"" & done; w"
+3939959,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3939960,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3939961,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3939962,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3939963,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3939964,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3939965,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3939966,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3939967,bash,"0-15,32-43",bash -c while :; do :; done
+3939968,bash,"0-15,32-43",bash -c while :; do :; done
+3939969,bash,"0-15,32-43",bash -c while :; do :; done
+3939970,bash,"0-15,32-43",bash -c while :; do :; done
+3939971,bash,"0-15,32-43",bash -c while :; do :; done
+3939972,bash,"0-15,32-43",bash -c while :; do :; done
+3939973,bash,"0-15,32-43",bash -c while :; do :; done
+3939974,bash,"0-15,32-43",bash -c while :; do :; done
+3940046,all_reduce_perf,0-15,/scratch/schopra/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+3940047,all_reduce_perf,"32-43,60-63",/scratch/schopra/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+3940282,bash,"0-15,32-43","/usr/bin/bash -c 
+        echo ""$(hostname -s) cpu16 loops: nproc=$(nproc) $(grep Cpus_allowed_list /proc/self/status)""
+        for i in $(seq 16); do timeout 300 bash -c ""while :; do :; done"" & done;"
+3940293,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3940294,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3940295,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3940296,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3940297,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3940298,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3940299,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3940300,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3940301,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3940302,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3940303,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3940304,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3940305,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3940306,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3940307,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3940308,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3940309,bash,"0-15,32-43",bash -c while :; do :; done
+3940310,bash,"0-15,32-43",bash -c while :; do :; done
+3940311,bash,"0-15,32-43",bash -c while :; do :; done
+3940312,bash,"0-15,32-43",bash -c while :; do :; done
+3940313,bash,"0-15,32-43",bash -c while :; do :; done
+3940314,bash,"0-15,32-43",bash -c while :; do :; done
+3940315,bash,"0-15,32-43",bash -c while :; do :; done
+3940316,bash,"0-15,32-43",bash -c while :; do :; done
+3940317,bash,"0-15,32-43",bash -c while :; do :; done
+3940318,bash,"0-15,32-43",bash -c while :; do :; done
+3940319,bash,"0-15,32-43",bash -c while :; do :; done
+3940320,bash,"0-15,32-43",bash -c while :; do :; done
+3940321,bash,"0-15,32-43",bash -c while :; do :; done
+3940322,bash,"0-15,32-43",bash -c while :; do :; done
+3940323,bash,"0-15,32-43",bash -c while :; do :; done
+3940324,bash,"0-15,32-43",bash -c while :; do :; done
+3940438,all_reduce_perf,0-15,/scratch/schopra/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+3940439,all_reduce_perf,"32-43,60-63",/scratch/schopra/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+3940543,bash,"0-15,32-43","/usr/bin/bash -c 
+        echo ""$(hostname -s) cpu32 loops: nproc=$(nproc) $(grep Cpus_allowed_list /proc/self/status)""
+        for i in $(seq 32); do timeout 300 bash -c ""while :; do :; done"" & done;"
+3940554,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3940555,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3940556,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3940557,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3940558,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3940559,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3940560,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3940561,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3940562,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3940563,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3940564,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3940565,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3940566,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3940567,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3940568,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3940569,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3940570,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3940571,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3940572,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3940573,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3940574,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3940575,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3940576,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3940577,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3940578,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3940579,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3940580,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3940581,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3940582,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3940583,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3940584,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3940585,timeout,"0-15,32-43",timeout 300 bash -c while :; do :; done
+3940586,bash,"0-15,32-43",bash -c while :; do :; done
+3940587,bash,"0-15,32-43",bash -c while :; do :; done
+3940588,bash,"0-15,32-43",bash -c while :; do :; done
+3940589,bash,"0-15,32-43",bash -c while :; do :; done
+3940590,bash,"0-15,32-43",bash -c while :; do :; done
+3940591,bash,"0-15,32-43",bash -c while :; do :; done
+3940592,bash,"0-15,32-43",bash -c while :; do :; done
+3940593,bash,"0-15,32-43",bash -c while :; do :; done
+3940594,bash,"0-15,32-43",bash -c while :; do :; done
+3940595,bash,"0-15,32-43",bash -c while :; do :; done
+3940596,bash,"0-15,32-43",bash -c while :; do :; done
+3940597,bash,"0-15,32-43",bash -c while :; do :; done
+3940598,bash,"0-15,32-43",bash -c while :; do :; done
+3940599,bash,"0-15,32-43",bash -c while :; do :; done
+3940600,bash,"0-15,32-43",bash -c while :; do :; done
+3940601,bash,"0-15,32-43",bash -c while :; do :; done
+3940602,bash,"0-15,32-43",bash -c while :; do :; done
+3940603,bash,"0-15,32-43",bash -c while :; do :; done
+3940604,bash,"0-15,32-43",bash -c while :; do :; done
+3940605,bash,"0-15,32-43",bash -c while :; do :; done
+3940606,bash,"0-15,32-43",bash -c while :; do :; done
+3940607,bash,"0-15,32-43",bash -c while :; do :; done
+3940608,bash,"0-15,32-43",bash -c while :; do :; done
+3940609,bash,"0-15,32-43",bash -c while :; do :; done
+3940610,bash,"0-15,32-43",bash -c while :; do :; done
+3940611,bash,"0-15,32-43",bash -c while :; do :; done
+3940612,bash,"0-15,32-43",bash -c while :; do :; done
+3940613,bash,"0-15,32-43",bash -c while :; do :; done
+3940614,bash,"0-15,32-43",bash -c while :; do :; done
+3940615,bash,"0-15,32-43",bash -c while :; do :; done
+3940616,bash,"0-15,32-43",bash -c while :; do :; done
+3940617,bash,"0-15,32-43",bash -c while :; do :; done
+3940778,all_reduce_perf,0-15,/scratch/schopra/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+3940779,all_reduce_perf,"32-43,60-63",/scratch/schopra/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+3940883,bash,"0-15,32-43","/usr/bin/bash -c 
+        source ""$SLURM_SUBMIT_DIR/slurm/env.sh""
+        for g in $(seq 0 $((SLURM_GPUS_ON_NODE - 1))); do
+            CUDA_VISIBLE_DEVICES=$g vllm_exec python3 -c ""
+import time, torc"
+3940893,bash,"0-15,32-43","/usr/bin/bash -c 
+        source ""$SLURM_SUBMIT_DIR/slurm/env.sh""
+        for g in $(seq 0 $((SLURM_GPUS_ON_NODE - 1))); do
+            CUDA_VISIBLE_DEVICES=$g vllm_exec python3 -c ""
+import time, torc"
+3940894,bash,"0-15,32-43","/usr/bin/bash -c 
+        source ""$SLURM_SUBMIT_DIR/slurm/env.sh""
+        for g in $(seq 0 $((SLURM_GPUS_ON_NODE - 1))); do
+            CUDA_VISIBLE_DEVICES=$g vllm_exec python3 -c ""
+import time, torc"
+3940904,cp,"0-15,32-43",cp -a /home/schopra/.cache/flashinfer /tmp/schopra-flashinfer-5122896/.cache/
+3940905,sleep,"0-15,32-43",sleep 1
+3940909,starter,"0-15,32-43",Apptainer runtime parent: vllm-f8649f17426c.sif
+3940934,python3,"0-15,32-43","/usr/bin/python3 -c 
+import time, torch
+a = torch.randn(8192, 8192, device=""cuda"", dtype=torch.bfloat16)
+end = time.time() + 300
+while time.time() < end:
+    for _ in range(20): b = a @ a
+    torch.cu"
+3940948,squashfuse_ll,"0-15,32-43","/usr/libexec/apptainer/bin/squashfuse_ll -f -o allow_other,ro,uid=308908,gid=30257,offset=49152 /proc/self/fd/3 /var/lib/apptainer/mnt/session/rootfs"
+3940952,starter,"0-15,32-43",Apptainer runtime parent: vllm-f8649f17426c.sif
+3940987,python3,"0-15,32-43","/usr/bin/python3 -c 
+import time, torch
+a = torch.randn(8192, 8192, device=""cuda"", dtype=torch.bfloat16)
+end = time.time() + 300
+while time.time() < end:
+    for _ in range(20): b = a @ a
+    torch.cu"
+3941002,squashfuse_ll,"0-15,32-43","/usr/libexec/apptainer/bin/squashfuse_ll -f -o allow_other,ro,uid=308908,gid=30257,offset=49152 /proc/self/fd/3 /var/lib/apptainer/mnt/session/rootfs"
+3941164,all_reduce_perf,0-15,/scratch/schopra/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+3941165,all_reduce_perf,"32-43,60-63",/scratch/schopra/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+3941346,all_reduce_perf,0-15,/scratch/schopra/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+3941347,all_reduce_perf,"32-43,60-63",/scratch/schopra/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16

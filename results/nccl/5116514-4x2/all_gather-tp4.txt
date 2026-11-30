@@ -1,0 +1,44 @@
+# nccl-tests version 2.21.1 (afd59ab) nccl-headers=23007 nccl-library=23007
+# Collective test starting: all_gather_perf
+# nThread 1 nGpus 1 minBytes 8 maxBytes 134217728 step: 2(factor) warmup iters: 20 iters: 100 agg iters: 1 validation: 1 graph: 0 unalign: 0
+#
+# Using devices
+#  Rank  0 Group  0 Pid 1710761 on      kh044 device  0 [0000:03:00] NVIDIA H100
+#  Rank  1 Group  0 Pid 1710762 on      kh044 device  1 [0000:e3:00] NVIDIA H100
+#  Rank  2 Group  0 Pid 3931922 on      kh048 device  0 [0000:03:00] NVIDIA H100
+#  Rank  3 Group  0 Pid 3931923 on      kh048 device  1 [0000:e3:00] NVIDIA H100
+#
+#                                                              out-of-place                       in-place
+#       size         count      type   redop    root     time   algbw   busbw  #wrong     time   algbw   busbw  #wrong
+#        (B)    (elements)                               (us)  (GB/s)  (GB/s)             (us)  (GB/s)  (GB/s)        
+           0             0  bfloat16    none      -1     0.12    0.00    0.00       0     0.16    0.00    0.00       0
+           0             0  bfloat16    none      -1     0.11    0.00    0.00       0     0.11    0.00    0.00       0
+           0             0  bfloat16    none      -1     0.11    0.00    0.00       0     0.11    0.00    0.00       0
+          64             8  bfloat16    none      -1    16.00    0.00    0.00       0    15.49    0.00    0.00       0
+         128            16  bfloat16    none      -1    15.69    0.01    0.01       0    15.55    0.01    0.01       0
+         256            32  bfloat16    none      -1    15.74    0.02    0.01       0    15.69    0.02    0.01       0
+         512            64  bfloat16    none      -1    16.13    0.03    0.02       0    16.10    0.03    0.02       0
+        1024           128  bfloat16    none      -1    16.33    0.06    0.05       0    16.04    0.06    0.05       0
+        2048           256  bfloat16    none      -1    16.31    0.13    0.09       0    16.19    0.13    0.09       0
+        4096           512  bfloat16    none      -1    16.65    0.25    0.18       0    16.39    0.25    0.19       0
+        8192          1024  bfloat16    none      -1    17.11    0.48    0.36       0    17.03    0.48    0.36       0
+       16384          2048  bfloat16    none      -1    18.54    0.88    0.66       0    18.34    0.89    0.67       0
+       32768          4096  bfloat16    none      -1    21.96    1.49    1.12       0    21.87    1.50    1.12       0
+       65536          8192  bfloat16    none      -1    25.04    2.62    1.96       0    24.85    2.64    1.98       0
+      131072         16384  bfloat16    none      -1    31.28    4.19    3.14       0    31.01    4.23    3.17       0
+      262144         32768  bfloat16    none      -1    39.52    6.63    4.97       0    39.01    6.72    5.04       0
+      524288         65536  bfloat16    none      -1    56.26    9.32    6.99       0    55.77    9.40    7.05       0
+     1048576        131072  bfloat16    none      -1    65.35   16.05   12.03       0    64.47   16.27   12.20       0
+     2097152        262144  bfloat16    none      -1    82.39   25.45   19.09       0    81.13   25.85   19.39       0
+     4194304        524288  bfloat16    none      -1   127.28   32.95   24.72       0   126.03   33.28   24.96       0
+     8388608       1048576  bfloat16    none      -1   223.69   37.50   28.13       0   221.89   37.80   28.35       0
+    16777216       2097152  bfloat16    none      -1   422.41   39.72   29.79       0   421.69   39.79   29.84       0
+    33554432       4194304  bfloat16    none      -1   830.24   40.42   30.31       0   829.65   40.44   30.33       0
+    67108864       8388608  bfloat16    none      -1  1530.05   43.86   32.90       0  1541.93   43.52   32.64       0
+   134217728      16777216  bfloat16    none      -1  2956.74   45.39   34.05       0  2988.20   44.92   33.69       0
+# Out of bounds values : 0 OK
+# Avg bus bandwidth    : 9.23514 
+#
+# Collective test concluded: all_gather_perf
+#
+
