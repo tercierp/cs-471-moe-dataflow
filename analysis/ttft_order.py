@@ -1,4 +1,4 @@
-"""PLAN item 4: why TTFT is shorter with real prompts at batch 8 with 32K inputs.
+"""T5: why TTFT is shorter with real prompts at batch 8 with 32K inputs.
 
     python3 analysis/ttft_order.py results/sweeps/<job>-<layout>-2x4-ttft
 

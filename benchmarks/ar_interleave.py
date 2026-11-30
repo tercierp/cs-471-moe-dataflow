@@ -15,7 +15,7 @@ Rank 0 prints one JSON line per pattern: median and p10/p90 all-reduce time in m
     python3 benchmarks/ar_interleave.py --launch task    # one SLURM task per GPU
     python3 benchmarks/ar_interleave.py --launch spawn   # one task per node, one process per GPU
 
-PLAN item 3: with --launch, each line also carries the process layout, and a first line
+With --launch, each line also carries the process layout, and a first line
 gives the cores each rank may run on. "spawn" starts the GPU processes the way vLLM starts
 its workers: one SLURM task per node spawns one process per GPU, which inherit its cores.
 Without --launch, the output is as before (the T7 probe).

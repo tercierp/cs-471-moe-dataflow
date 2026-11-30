@@ -1,4 +1,4 @@
-"""Which vLLM runs the report measures (PLAN item 1; report, Methodology): the runs with
+"""Which vLLM runs the report measures (report, Methodology): the runs with
 full DeepGEMM warm-up, off excluded nodes, a fixed number per setting.
 
 DeepGEMM compiles each FP8 GEMM kernel on first use, with a tile configuration chosen

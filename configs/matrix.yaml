@@ -3,12 +3,12 @@
 # Run all sweeps of one layout within one allocation: a layout or topology
 # change restarts the server and re-reads the checkpoint.
 
-model: zai-org/GLM-5.3-Flash   # 321B total / 18B active, FP8, 34 KDA + 11 MLA layers
+model: zai-org/GLM-5.3-Flash   # 320B total / 18B active, FP8, 34 KDA + 11 MLA layers
 engine: vllm                   # image vllm/vllm-openai:glm53-flash
 cluster: kuma                  # SCITAS, H100, InfiniBand
 
 topologies:
-  2x4: {nodes: 2, gpus_per_node: 4, layouts: [TP8, TEP8, TP4xPP2, TP2xPP4]}
+  2x4: {nodes: 2, gpus_per_node: 4, layouts: [TP8, TEP8, TP4xPP2, TP2xPP4]}   # PP layouts fail at load in vLLM
   4x2: {nodes: 4, gpus_per_node: 2, layouts: [TP8, TEP8, TP4xPP2, TP2xPP4]}
 
 batch_size: [1, 8, 32, 128]

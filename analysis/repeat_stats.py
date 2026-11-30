@@ -1,5 +1,5 @@
 """Medians and ranges over repeated runs for the draft's numbers that no figure covers:
-T6's expert load balancing (EPLB), 1024 output tokens against 128 (PLAN item 4), T7's
+T6's expert load balancing (EPLB), 1024 output tokens against 128 (T4), T7's
 all-reduce settings, and the compute and bandwidth ceilings of the roofline.
 
     python3 analysis/repeat_stats.py
@@ -19,8 +19,8 @@ ID (analysis/run_filter.py).
                  medians over the kernels in the raw traces, so they differ slightly.
     T7 probes    64 MiB all-reduce in nccl-tests (results/nccl/<job>-4x2-t7/) per condition,
                  and in the PyTorch probe (<job>-<NxG>-interleave.jsonl) per pattern. Only runs
-                 whose env.txt shows no other GPU job on their nodes count. PLAN item 3's
-                 nccl-tests runs, with a CPU sampler on every node (cores.txt), are shown apart.
+                 whose env.txt shows no other GPU job on their nodes count. The
+                 nccl-tests runs with a CPU sampler on every node (cores.txt) are shown apart.
     Ceilings     best FP8 and BF16 square GEMM per GPU (results/gemm/<job>-<node>.jsonl), and
                  the HBM read bandwidth every job measures (hbm_peak.jsonl, test "sum").
 """
@@ -104,7 +104,7 @@ def eplb():
 
 
 def o1024():
-    """PLAN item 4: T4's 512-token points with 1024 output tokens (sweep o1024, first 3 runs per
+    """T4's 512-token points with 1024 output tokens (sweep o1024, first 3 runs per
     layout, 2x4) against the same points with 128 (T4, first 5 runs): TPOT, full-batch decode
     step and output throughput, and TEP8 over TP8. Throughput is combined as everywhere else:
     harmonic mean over runs (each run does the same work)."""
@@ -198,7 +198,7 @@ def nccl_time_ms(path):
 
 def t7_probes():
     print("T7 probes: one 64 MiB all-reduce over 8 GPUs, no other GPU job on their nodes")
-    # PLAN item 3's runs (they write cores.txt) ran a CPU sampler on every node during all
+    # The CPU-load runs (they write cores.txt) ran a CPU sampler on every node during all
     # conditions: shown apart, so they do not join the T7 runs the draft cites.
     conditions, sampled, skipped = defaultdict(dict), defaultdict(dict), []
     for run in sorted(NCCL.glob("*-4x2-t7")):

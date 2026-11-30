@@ -29,12 +29,12 @@ Sets:
              warm-up's steps too (<name>.warmup.steps.csv): a one-time compile should stall
              the first pass only. Run with COLD_CACHE or CACHE_FROM (slurm/serve.sbatch) and
              read with analysis/stalls.py.
-    ttft     batch 8 with 32K inputs, random then real text on the same server, as in T5
-             (PLAN item 4). Run with SWEEP=ttft (slurm/serve.sbatch): the server then logs with
+    ttft     batch 8 with 32K inputs, random then real text on the same server, as in T5.
+             Run with SWEEP=ttft (slurm/serve.sbatch): the server then logs with
              millisecond timestamps and logs each request when it reaches the engine. Saves
              per-request TTFTs (--save-detailed), each step's log time in the steps CSV, and
              <name>.requests.csv (arrival of each request); read with analysis/ttft_order.py.
-    o1024    T4's 512-token points with 1024 output tokens, batch 1 to 128 (PLAN item 4)
+    o1024    T4's 512-token points with 1024 output tokens, batch 1 to 128
     all      grid + prefill
 """
 
@@ -249,7 +249,7 @@ def run_point(args, out, writer, capacity, batch, input_len, output_len, text="r
         result = out / f"{name}.json"
         waves = 4 if batch <= 8 else 3
         num_prompts = max(waves * batch, 8)
-        # The window analysis/gpm_windows.py averages GPU activity over.
+        # The window analysis/cpu_load.py and analysis/gpm_windows.py average over.
         row["start_epoch"] = round(time.time(), 1)
         run = bench(args, batch, input_len, output_len, num_prompts, result, profile=args.profile, text=text)
         row["end_epoch"] = round(time.time(), 1)

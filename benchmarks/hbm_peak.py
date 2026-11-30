@@ -1,4 +1,5 @@
-"""Achievable HBM bandwidth on one GPU: the reference for GPM DRAM activity.
+"""Achievable HBM bandwidth on one GPU: the roofline's bandwidth ceiling (test "sum",
+analysis/repeat_stats.py) and the reference for GPM DRAM activity.
 
 Runs a copy (read + write) and a sum (read only) over 4 GiB, each for about
 5 s so that 1 s GPM samples cover it, and prints one JSON line per test with

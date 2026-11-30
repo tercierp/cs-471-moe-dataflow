@@ -55,14 +55,14 @@ VARIANT=${CG_MAX:+-cg$CG_MAX}${CG_MODE:+-cg${CG_MODE,,}}
 ALGO=${NCCL_ALGO:-}
 ALGO=${ALGO#allreduce:}
 VARIANT+=${T7:+-t7}${NCCL_ALGO:+-nccl${ALGO,,}}${NCCL_MIN_NCHANNELS:+-ch$NCCL_MIN_NCHANNELS}
-# CPU_LOG=1 (PLAN item 3): CPU load per core and per thread on every node during the
+# CPU_LOG=1 (T7): CPU load per core and per thread on every node during the
 # sweep (benchmarks/cpu_sample.py; analysis/cpu_load.py), with NCCL's threads named.
 if [[ -n ${CPU_LOG:-} ]]; then
     [[ -n ${SWEEP:-} ]] || { echo "CPU_LOG needs SWEEP"; exit 1; }
     export NCCL_SET_THREAD_NAME=1
     VARIANT+=-cpulog
 fi
-# SWEEP=ttft (PLAN item 4): vLLM's log with millisecond times (slurm/vllm_logging_ms.json,
+# SWEEP=ttft (T5): vLLM's log with millisecond times (slurm/vllm_logging_ms.json,
 # otherwise vLLM's format), and one line per request when it reaches the engine, after
 # tokenization, to place each request's first token among the engine steps.
 if [[ ${SWEEP:-} == ttft ]]; then

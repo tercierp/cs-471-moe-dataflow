@@ -4,7 +4,7 @@
 #   sbatch slurm/ar_interleave.sbatch                                                # 2x4
 # Results: results/nccl/<job>-<nodes>x<gpus>-interleave.jsonl
 #
-# PLAN item 3, LAUNCH_TEST=1: the probe in both process layouts, one after the other on
+# T7, LAUNCH_TEST=1: the probe in both process layouts, one after the other on
 # the same nodes: one task per GPU (as above and in nccl-tests), then one task per node that
 # spawns one process per GPU (as vLLM starts its workers, with the server's srun options).
 # Each prints the cores every rank may use; NCCL logs its CPU affinity, rings and NICs.
