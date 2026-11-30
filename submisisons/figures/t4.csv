@@ -86,7 +86,7 @@ topology,layout,batch,input_len,metric,centre,min,max,runs
 4x2,TEP8,128,4096,tpot_ms,391.006,384.768,397.754,5
 4x2,TEP8,1,32768,tpot_ms,12.017,11.995,12.239,5
 4x2,TEP8,8,32768,tpot_ms,148.638,148.041,150.86,5
-4x2,TEP8,32,32768,tpot_ms,717.144,704.602,725.548,4
+4x2,TEP8,32,32768,tpot_ms,717.778,704.602,725.548,5
 4x2,TP8,1,512,ttft_ms,134.753,132.161,137.269,5
 4x2,TP8,8,512,ttft_ms,543.167,467.679,556.558,5
 4x2,TP8,32,512,ttft_ms,988.579,901.054,1033.768,5
@@ -108,7 +108,7 @@ topology,layout,batch,input_len,metric,centre,min,max,runs
 4x2,TEP8,128,4096,ttft_ms,2991.189,2944.465,3047.443,5
 4x2,TEP8,1,32768,ttft_ms,3093.284,3034.297,3148.311,5
 4x2,TEP8,8,32768,ttft_ms,7201.438,6662.968,7342.336,5
-4x2,TEP8,32,32768,ttft_ms,6047.091,5941.16,6934.371,4
+4x2,TEP8,32,32768,ttft_ms,6052.84,5941.16,6934.371,5
 4x2,TP8,1,512,output_tokens_per_s,81.724,80.62,82.313,5
 4x2,TP8,8,512,output_tokens_per_s,390.954,382.683,407.988,5
 4x2,TP8,32,512,output_tokens_per_s,794.892,764.985,813.201,5
@@ -130,4 +130,4 @@ topology,layout,batch,input_len,metric,centre,min,max,runs
 4x2,TEP8,128,4096,output_tokens_per_s,307.333,302.334,312.181,5
 4x2,TEP8,1,32768,output_tokens_per_s,27.658,27.373,27.905,5
 4x2,TEP8,8,32768,output_tokens_per_s,39.16,38.5,39.795,5
-4x2,TEP8,32,32768,output_tokens_per_s,41.719,40.982,42.442,4
+4x2,TEP8,32,32768,output_tokens_per_s,41.674,40.982,42.442,5

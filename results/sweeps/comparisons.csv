@@ -30,9 +30,9 @@ topology,TEP8 2x4,TEP8 4x2,32,512,128,tpot_ms,5,5,28.748,33.929,1.18,separated,0
 topology,TEP8 2x4,TEP8 4x2,32,4096,128,decode_step_ms,5,5,25.6,28.55,1.115,separated,0.0079
 topology,TEP8 2x4,TEP8 4x2,32,4096,128,output_tokens_per_s,5,5,397.277,264.896,0.667,separated,0.0079
 topology,TEP8 2x4,TEP8 4x2,32,4096,128,tpot_ms,5,5,67.399,100.3,1.488,separated,0.0079
-topology,TEP8 2x4,TEP8 4x2,32,32768,128,decode_step_ms,5,4,26.54,29.593,1.115,separated,0.0159
-topology,TEP8 2x4,TEP8 4x2,32,32768,128,output_tokens_per_s,5,4,68.78,41.719,0.607,separated,0.0159
-topology,TEP8 2x4,TEP8 4x2,32,32768,128,tpot_ms,5,4,430.022,717.144,1.668,separated,0.0159
+topology,TEP8 2x4,TEP8 4x2,32,32768,128,decode_step_ms,5,5,26.54,29.725,1.12,separated,0.0079
+topology,TEP8 2x4,TEP8 4x2,32,32768,128,output_tokens_per_s,5,5,68.78,41.674,0.606,separated,0.0079
+topology,TEP8 2x4,TEP8 4x2,32,32768,128,tpot_ms,5,5,430.022,717.778,1.669,separated,0.0079
 topology,TEP8 2x4,TEP8 4x2,128,512,128,decode_step_ms,5,5,41.155,56.87,1.382,separated,0.0079
 topology,TEP8 2x4,TEP8 4x2,128,512,128,output_tokens_per_s,5,5,1810.743,1223.335,0.676,separated,0.0079
 topology,TEP8 2x4,TEP8 4x2,128,512,128,tpot_ms,5,5,60.471,88.089,1.457,separated,0.0079
@@ -150,9 +150,9 @@ layout,TP8 4x2,TEP8 4x2,32,512,128,tpot_ms,5,5,32.791,33.929,1.035,ranges overla
 layout,TP8 4x2,TEP8 4x2,32,4096,128,decode_step_ms,5,5,27.06,28.55,1.055,separated,0.0079
 layout,TP8 4x2,TEP8 4x2,32,4096,128,output_tokens_per_s,5,5,255.508,264.896,1.037,ranges overlap,
 layout,TP8 4x2,TEP8 4x2,32,4096,128,tpot_ms,5,5,101.304,100.3,0.99,ranges overlap,
-layout,TP8 4x2,TEP8 4x2,32,32768,128,decode_step_ms,5,4,28.11,29.593,1.053,ranges overlap,
-layout,TP8 4x2,TEP8 4x2,32,32768,128,output_tokens_per_s,5,4,38.585,41.719,1.081,ranges overlap,
-layout,TP8 4x2,TEP8 4x2,32,32768,128,tpot_ms,5,4,735.891,717.144,0.975,separated,0.0159
+layout,TP8 4x2,TEP8 4x2,32,32768,128,decode_step_ms,5,5,28.11,29.725,1.057,ranges overlap,
+layout,TP8 4x2,TEP8 4x2,32,32768,128,output_tokens_per_s,5,5,38.585,41.674,1.08,ranges overlap,
+layout,TP8 4x2,TEP8 4x2,32,32768,128,tpot_ms,5,5,735.891,717.778,0.975,separated,0.0079
 layout,TP8 4x2,TEP8 4x2,128,512,128,decode_step_ms,5,5,56.725,56.87,1.003,ranges overlap,
 layout,TP8 4x2,TEP8 4x2,128,512,128,output_tokens_per_s,5,5,1175.429,1223.335,1.041,ranges overlap,
 layout,TP8 4x2,TEP8 4x2,128,512,128,tpot_ms,5,5,88.09,88.089,1.0,ranges overlap,
