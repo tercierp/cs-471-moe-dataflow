@@ -42,15 +42,20 @@
 \usetitlestyle{Empty}
 \useblockstyle{Default}
 
-% One figure, at a fixed height per row so the blocks of a row line up.
-\newcommand{\fig}[2]{{\centering\includegraphics[width=\linewidth,height=#1,keepaspectratio]{#2}\par}\vspace{6mm}}
+% One figure, at a fixed height per row so the blocks of a row line up. The \vfill after it and the
+% one in \takeaway split the free space, so the phrases sit centred between figure and bar.
+\newcommand{\fig}[2]{{\centering\includegraphics[width=\linewidth,height=#1,keepaspectratio]{#2}\par}\vspace{6mm}\vfill}
 % A problem and a fix, one line each.
 \newcommand{\bad}[1]{\par\noindent{\color{bad}\Large\faThumbsDown}\hspace{6mm}#1\par\vspace{3mm}}
 \newcommand{\good}[1]{\par\noindent{\color{good}\Large\faThumbsUp}\hspace{6mm}#1\par\vspace{3mm}}
 \newcommand{\plain}[1]{\par\noindent{\color{parsablue}\faAngleRight}\hspace{5mm}#1\par\vspace{2mm}}
 % The block's conclusion, in a bar across its bottom.
-\newcommand{\takeaway}[1]{\par\vspace{6mm}\noindent\colorbox{parsablue}{\parbox{\dimexpr\linewidth-2\fboxsep}{%
+\newcommand{\takeaway}[1]{\par\vfill\vspace{6mm}\noindent\colorbox{parsablue}{\parbox{\dimexpr\linewidth-2\fboxsep}{%
     \centering\vspace{4mm}{\Large\color{white}#1}\vspace{4mm}}}}
+% Every block has the same body height, so the nine boxes are the same size and the
+% conclusion bars line up at the bottom (\takeaway starts with \vfill).
+\newlength{\bodyheight}\setlength{\bodyheight}{27cm}
+\newcommand{\cell}[2]{\block{#1}{\begin{minipage}[t][\bodyheight][t]{\linewidth}#2\end{minipage}}}
 \newcommand{\question}[1]{\par\vspace{4mm}{\centering\Large\color{bad}#1\par}}
 
 \title{\fontsize{110}{120}\selectfont\bfseries Where the Time Goes}
@@ -64,23 +69,25 @@
 % ------------------------------------------------------------------ row 1: the question and the method
 \begin{columns}
 \column{0.333}
-\block{MoE Serving Needs 8 GPUs}{
-    \fig{12.5cm}{p_setup.pdf}
+\cell{MoE Serving Needs 8 GPUs}{
+    \fig{14cm}{p_setup.pdf}
     \plain{320B parameters, 18B active per token}
     \plain{305 GB of experts: too large for one 94 GB GPU}
     \question{Where does the step time go?}
+    \plain{\textbf{H1}: prefill and decode hit different limits}
+    \plain{\textbf{H2}: no single layout is best everywhere}
     \takeaway{Every pass: expert reads + 91 all-reduces}
 }
 \column{0.333}
-\block{Measuring Without Counters}{
-    \fig{12.5cm}{p_timeline.pdf}
+\cell{Measuring Without Counters}{
+    \fig{14cm}{p_timeline.pdf}
     \plain{Kernel timelines of all 8 GPUs}
     \plain{Roofline from the checkpoint's shapes}
     \plain{All-reduce model from \texttt{nccl-tests}}
     \takeaway{Exclusive time split per step and GPU}
 }
 \column{0.333}
-\block{Experiments}{
+\cell{Experiments}{
     \vspace{4mm}
     {\large
     \begin{tabular}{@{}l l@{}}
@@ -96,31 +103,33 @@
     \vspace{8mm}
     \plain{TP8 and TEP8, on 2 nodes $\times$ 4 and 4 $\times$ 2 GPUs}
     \plain{5 runs per grid point, FP8 kernels compiled at startup}
-    \takeaway{691 GPU-hours, 371 jobs}
+    {\color{bad}[pending: add Paul's jobs]}
+    \takeaway{691 GPU-hours, 371 jobs, 26.7 kg eCO$_2$}
 }
 \end{columns}
 
 % ------------------------------------------------------------------ row 2: where the time goes
 \begin{columns}
 \column{0.333}
-\block{Decode Inefficiency}{
-    \fig{11.5cm}{p_roofline_narrow.pdf}
+\cell{Decode Inefficiency}{
+    \fig{16.5cm}{p_roofline_narrow.pdf}
     \bad{Decode at 1-13 FLOP/B, far below the ridge (637)}
     \bad{Real prompts: up to +10\%, their extra expert reads}
     \takeaway{Decode is memory-bound}
 }
 \column{0.333}
-\block{Prefill Inefficiency}{
-    \fig{11.5cm}{p_prefill.pdf}
+\cell{Prefill Inefficiency}{
+    \fig{16.5cm}{p_prefill.pdf}
     \bad{8192 tokens: all-reduce nearly matches compute}
     \bad{512 tokens: GPUs wait up to half the pass}
     \takeaway{Prefill is compute plus network}
 }
 \column{0.333}
-\block{Launch Inefficiency}{
-    \fig{11.5cm}{p_graphs.pdf}
+\cell{Launch Inefficiency}{
+    \fig{16.5cm}{p_graphs.pdf}
     \bad{Past 256 tokens: +66 ms of CPU kernel launches}
     \good{Graphs to 1024 tokens: -44\% for 8\% of KV cache}
+    \bad{Prompt joining decode: 2.8-4.2$\times$ longer step}
     \takeaway{Short prefill waits for the CPU}
 }
 \end{columns}
@@ -128,26 +137,28 @@
 % ------------------------------------------------------------------ row 3: topology, layout, verdict
 \begin{columns}
 \column{0.333}
-\block{Topology Inefficiency}{
-    \fig{11.5cm}{p_topology.pdf}
+\cell{Topology Inefficiency}{
+    \fig{16.5cm}{p_topology.pdf}
     \bad{4 half nodes: +301 ms, all of it all-reduce}
     \bad{All-reduces 25\% slower in vLLM's process layout}
     \takeaway{Use few, full nodes}
 }
 \column{0.333}
-\block{Layout Inefficiency}{
-    \fig{11.5cm}{p_layout.pdf}
+\cell{Layout Inefficiency}{
+    \fig{16.5cm}{p_layout.pdf}
     \bad{TEP8 waits for the GPU with most active experts}
-    \bad{At batch 1 it is chance: balancing adds up to 4\%}
+    \bad{TEP8 7-9\% behind also with 1024 output tokens}
+    \good{TEP8: 1-3\% shorter TTFT for long single prompts}
     \takeaway{TP8 leads at small batches}
 }
 \column{0.333}
-\block{Efficient MoE Serving}{
+\cell{Efficient MoE Serving}{
     \vspace{6mm}
     \good{As few nodes as possible, all GPUs of each}
     \good{TP8 at small batches}
     \good{CUDA graphs past the prefill sizes served}
     \good{vLLM: graphs for mixed prefill and decode steps}
+    \good{vLLM: TEP8's expert kernels under TP8}
     \good{Calibrate all-reduce models with the server's processes}
     \vspace{6mm}
     {\Large\color{parsablue}\textbf{H1} holds: decode memory-bound, prefill toward compute\par
