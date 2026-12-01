@@ -267,8 +267,150 @@ def roofline():
     save(fig, "p_roofline")
 
 
+def roofline_narrow():
+    """The roofline at a third of the poster's width, for the minimal poster (poster_minimal.tex):
+    same points and markers as roofline(), legend inside."""
+    from matplotlib.lines import Line2D
+    p, b = 1.453e15, 2.282e12
+    rows = list(csv.DictReader((OUT / "roofline.csv").open()))
+    colors = {"moe": BLUE, "gemm": GREEN}
+    names = {"b1_i512_o128": "decode, batch 1", "b8_i512_o128": "decode, batch 8",
+             "b32_i512_o128": "decode, batch 32", "b128_i512_o128": "decode, batch 128",
+             "b1_i512_o1": "prefill 512", "b1_i8192_o1": "prefill 8192"}
+    markers = dict(zip(names, "osvP^D"))
+    fig, ax = plt.subplots(figsize=(4.2, 2.6))
+    ridge = p / b
+    ax.axvspan(0.5, ridge, color="#EEF2F6", zorder=0)
+    ax.plot([0.5, ridge, 3000], [0.5 * b / 1e12, p / 1e12, p / 1e12], color="black", linewidth=1.2)
+    ax.text(ridge * 0.85, p / 1e12 * 1.35, f"ridge {ridge:.0f} FLOP/B", fontsize=7.5, ha="right")
+    ax.text(ridge * 1.15, p / 1e12 * 1.35, f"{p / 1e15:.2f} PFLOP/s", fontsize=7.5, ha="left")
+    ax.text(1.4, 1.4 * b / 1e12 * 1.7, f"HBM {b / 1e12:.2f} TB/s", fontsize=8, rotation=22)
+    ax.text(0.6, 2500, "memory-bound", fontsize=8, color="#555555", style="italic", va="top")
+    for r in rows:
+        ax.scatter(float(r["intensity"]), float(r["tflops"]), marker=markers[r["point"]], s=30,
+                   color=colors[r["family"]], edgecolor="black" if r["layout"] == "TEP8" else "none",
+                   linewidth=0.8, zorder=3)
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+    ax.set_xlim(0.5, 3000)
+    ax.set_ylim(0.7, 5000)
+    ax.set_xlabel("Arithmetic intensity (FLOP/byte)")
+    ax.set_ylabel("TFLOP/s per GPU")
+    legend = [Line2D([], [], marker="o", linestyle="", color=BLUE, label="Routed experts"),
+              Line2D([], [], marker="o", linestyle="", color=GREEN, label="Other GEMMs")]
+    legend += [Line2D([], [], marker=m, linestyle="", color="gray", label=names[k]) for k, m in markers.items()]
+    ax.legend(handles=legend, fontsize=5.5, frameon=False, loc="lower right", ncol=2)
+    save(fig, "p_roofline_narrow")
+
+
+def prefill():
+    """Share of one prefill pass (TP8, 2x4) by Eq. 1 part: 512 tokens against 8192 tokens."""
+    rows = {r["point"]: r for r in csv.DictReader((OUT / "breakdown.csv").open())
+            if r["layout"] == "TP8" and r["topology"] == "2x4"}
+    compute_keys = ["moe_ms", "gemm_ms", "attention_ms", "hyper_connection_ms", "quant_norm_act_ms", "other_ms"]
+    parts = [("Compute", GREEN, lambda r: sum(float(r[k]) for k in compute_keys)),
+             ("All-reduce transfer", RED, lambda r: float(r["nccl_transfer_ms"])),
+             ("Waiting for peers", PINK, lambda r: float(r["nccl_wait_ms"])),
+             ("Idle", "#DDDDDD", lambda r: float(r["idle_ms"]))]
+    fig, ax = plt.subplots(figsize=(4.2, 1.8))
+    out = []
+    for y, (point, label) in enumerate([("b1_i512_o1", "512 tokens"), ("b1_i8192_o1", "8192 tokens")]):
+        r, left = rows[point], 0.0
+        total = sum(get(r) for _, _, get in parts)
+        for name, color, get in parts:
+            v = 100 * get(r) / total
+            ax.barh(y, v, left=left, color=color, height=0.6, edgecolor="white", linewidth=0.6,
+                    label=name if y == 0 else None)
+            if v > 9:
+                ax.text(left + v / 2, y, f"{get(r):.0f} ms", ha="center", va="center", fontsize=7.5,
+                        color="white" if color != "#DDDDDD" else "black", fontweight="bold")
+            left += v
+        out.append({"pass": label, **{name: round(get(r), 1) for name, _, get in parts}})
+    ax.set_yticks([0, 1], ["512 tokens", "8192 tokens"])
+    ax.set_xlim(0, 100)
+    ax.set_xlabel("share of the pass (%), TP8, 2 nodes")
+    ax.legend(ncol=2, fontsize=6.5, frameon=False, loc="lower center", bbox_to_anchor=(0.5, 1.0))
+    save(fig, "p_prefill", out)
+
+
+def graphs():
+    """Standalone prefill step against pass size, default CUDA graphs against graphs to 1024 tokens (T6)."""
+    rows = [r for r in csv.DictReader((OUT / "t6.csv").open()) if r["part"] == "standalone"]
+    fig, ax = plt.subplots(figsize=(4.2, 2.2))
+    at512 = {}
+    for setting, label, color in [("default", "vLLM default (graphs to 256)", GREY),
+                                  ("CUDA graphs to 1024 tokens", "graphs to 1024 tokens", BLUE)]:
+        pts = sorted((int(r["tokens"]), float(r["step_ms"])) for r in rows if r["setting"] == setting)
+        at512[setting] = dict(pts)[512]
+        ax.plot([p[0] for p in pts], [p[1] for p in pts], marker="o", markersize=4, color=color, label=label, lw=1.8)
+    ax.axvline(256, color="gray", linestyle=":", linewidth=1)
+    hi, lo = at512["default"], at512["CUDA graphs to 1024 tokens"]
+    ax.annotate("", xy=(512, lo + 4), xytext=(512, hi - 2), arrowprops=dict(arrowstyle="->", color=BLUE, lw=1.4))
+    ax.text(560, (hi + lo) / 2, f"{(lo / hi - 1) * 100:.0f}%", color=BLUE, fontsize=8, fontweight="bold", va="center")
+    ax.set_xscale("log", base=2)
+    ax.set_xticks([16, 64, 256, 1024], ["16", "64", "256", "1024"])
+    ax.set_ylim(0, 160)
+    ax.set_xlabel("prefill tokens (batch 1)")
+    ax.set_ylabel("prefill step (ms)")
+    ax.legend(fontsize=6.5, frameon=False, loc="upper left")
+    save(fig, "p_graphs")
+
+
+def layout():
+    """TEP8 output throughput relative to TP8, 512-token inputs, per batch and topology (T4)."""
+    rows = {(r["topology"], int(r["batch"])): r for r in csv.DictReader((OUT / "t4_winner.csv").open())
+            if r["input_len"] == "512"}
+    batches = [1, 8, 32, 128]
+    fig, ax = plt.subplots(figsize=(4.2, 2.0))
+    out = []
+    for k, (topo, color) in enumerate([("2x4", BLUE), ("4x2", ORANGE)]):
+        vals = [(float(rows[(topo, b)]["tep8_over_tp8"]) - 1) * 100 for b in batches]
+        out += [{"topology": topo, "batch": b, "tep8_vs_tp8_pct": round(v, 1)} for b, v in zip(batches, vals)]
+        xs = [i + (k - 0.5) * 0.36 for i in range(len(batches))]
+        ax.bar(xs, vals, 0.36, color=color, label=topo.replace("x", "×"))
+        for x, v in zip(xs, vals):
+            ax.text(x, v + (0.4 if v >= 0 else -0.4), f"{v:+.0f}%", ha="center", va="bottom" if v >= 0 else "top",
+                    fontsize=6.5)
+    ax.axhline(0, color="black", lw=0.8)
+    ax.set_xticks(range(len(batches)), [f"batch {b}" for b in batches])
+    ax.set_ylabel("TEP8 vs TP8 (%)")
+    vals = [v["tep8_vs_tp8_pct"] for v in out]
+    ax.set_ylim(min(vals) - 3, max(vals) + 3)
+    ax.legend(fontsize=7, frameon=False, loc="lower right", ncol=2)
+    save(fig, "p_layout", out)
+
+
+def timeline():
+    """Sketch of Eq. 1: three GPUs through one layer and its all-reduce. The all-reduce starts when the
+    last GPU arrives, so earlier GPUs wait. Illustrative lengths, not data."""
+    fig, ax = plt.subplots(figsize=(4.2, 1.9))
+    lanes = [("GPU 0", 3.0), ("GPU 1", 4.2), ("GPU 2", 3.5)]
+    start_ar, ar = 4.2, 2.0
+    for y, (name, comp) in enumerate(lanes[::-1]):
+        ax.barh(y, comp, color=GREEN, height=0.6, edgecolor="white")
+        if comp < start_ar:
+            ax.barh(y, start_ar - comp, left=comp, color=PINK, height=0.6, edgecolor="white")
+        ax.barh(y, ar, left=start_ar, color=RED, height=0.6, edgecolor="white")
+        ax.barh(y, 0.6, left=start_ar + ar, color="#DDDDDD", height=0.6, edgecolor="white")
+    ax.set_yticks(range(3), [n for n, _ in lanes[::-1]])
+    for x, label, color in [(1.6, "compute", GREEN), (3.85, "wait", "#C46A6D"), (5.2, "transfer", RED), (6.5, "idle", "#888888")]:
+        ax.text(x, 2.55, label, ha="center", fontsize=8, color=color, fontweight="bold")
+    ax.set_ylim(-0.5, 2.9)
+    ax.set_xlim(0, 7.2)
+    ax.set_xticks([])
+    ax.spines["bottom"].set_visible(False)
+    ax.set_xlabel("one layer: compute, then one all-reduce", fontsize=8)
+    save(fig, "p_timeline")
+
+
 if __name__ == "__main__":
     roofline()
     setup()
     topology()
     t5()
+    # The minimal poster's own (poster_minimal.tex).
+    roofline_narrow()
+    timeline()
+    prefill()
+    graphs()
+    layout()
