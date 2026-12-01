@@ -256,6 +256,7 @@ def t4():
                               "runs": r["runs"]} for b, r in pts]
             ax.set_xscale("log", base=2)
             ax.set_yscale("log")
+            ax.yaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())  # no crowded 2x10^2 labels
             ax.set_xticks(T4_BATCHES, [str(b) for b in T4_BATCHES])
             ax.set_ylabel(ylabel)
             if ti == len(topologies) - 1:
@@ -303,12 +304,13 @@ def t4_winner():
                 mark = "*" if repeated and not overlap else ("" if repeated or min(int(a["runs"]), int(e["runs"])) > 1 else "¹")
                 mark += "†" if stalls else ""
                 ax.text(j, i, f"{ratio:.2f}{mark}", ha="center", va="center", fontsize=7,
-                        color="white" if abs(ratio - 1) > 0.3 else "black")
+                        color="white" if abs(ratio - 1) > 0.1 else "black")
                 rows.append({"topology": topology, "batch": b, "input_len": inp, "tp8": a["centre"],
                              "tep8": e["centre"], "tep8_over_tp8": round(ratio, 3), "runs_tp8": a["runs"],
                              "runs_tep8": e["runs"], "winner_shown": repeated and not overlap and not stalls,
                              "stalled_runs": " ".join(stalls)})
-        im = ax.imshow(grid, cmap="RdBu_r", vmin=0.5, vmax=1.5, aspect="auto")
+        # The ratios span 0.9-1.1: a narrow scale keeps the cells from looking white.
+        im = ax.imshow(grid, cmap="RdBu_r", vmin=0.85, vmax=1.15, aspect="auto")
         ax.set_xticks(range(len(T4_BATCHES)), [str(b) for b in T4_BATCHES])
         ax.set_yticks(range(len(T4_INPUTS)), [f"{i // 1024}K" if i >= 1024 else str(i) for i in T4_INPUTS])
         ax.set_xlabel("Batch")
@@ -326,7 +328,7 @@ def t4_winner():
 T3_CONFIG = "TP8-2x4"
 T6_SETTINGS = [("default", "", "#555555"),
                ("CUDA graphs to 1024 tokens", "-cg1024", "#4C72B0"),
-               ("graphs to 1024, FULL requested:\nvLLM keeps decode-only graphs", "-cg1024-cgfull", "#C44E52")]
+               ("graphs to 1024, full graphs requested for\nmixed steps: vLLM keeps decode-only graphs", "-cg1024-cgfull", "#C44E52")]
 
 
 def prefill_ms(run, tokens):

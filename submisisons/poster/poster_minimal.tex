@@ -106,14 +106,14 @@
 \block{Decode Inefficiency}{
     \fig{11.5cm}{p_roofline_narrow.pdf}
     \bad{Decode at 1-13 FLOP/B, far below the ridge (637)}
-    \bad{Real prompts: +10\%, about their extra expert reads}
+    \bad{Real prompts: up to +10\%, their extra expert reads}
     \takeaway{Decode is memory-bound}
 }
 \column{0.333}
 \block{Prefill Inefficiency}{
     \fig{11.5cm}{p_prefill.pdf}
-    \bad{8192 tokens: all-reduce as long as compute}
-    \bad{512 tokens: GPUs wait for each other half the pass}
+    \bad{8192 tokens: all-reduce nearly matches compute}
+    \bad{512 tokens: GPUs wait up to half the pass}
     \takeaway{Prefill is compute plus network}
 }
 \column{0.333}
@@ -131,14 +131,14 @@
 \block{Topology Inefficiency}{
     \fig{11.5cm}{p_topology.pdf}
     \bad{4 half nodes: +301 ms, all of it all-reduce}
-    \bad{All-reduces 25\% slower, from vLLM's process layout}
+    \bad{All-reduces 25\% slower in vLLM's process layout}
     \takeaway{Use few, full nodes}
 }
 \column{0.333}
 \block{Layout Inefficiency}{
     \fig{11.5cm}{p_layout.pdf}
     \bad{TEP8 waits for the GPU with most active experts}
-    \bad{That imbalance is chance: balancing adds up to 3\%}
+    \bad{At batch 1 it is chance: balancing adds up to 4\%}
     \takeaway{TP8 leads at small batches}
 }
 \column{0.333}

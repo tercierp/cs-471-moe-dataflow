@@ -59,9 +59,9 @@
 
     \vspace{10mm}
     \keynum{+301\,ms}{4 nodes instead of 2, per 8192-token\\prefill: all of it all-reduce transfer}\hfill
-    \keynum{3-4$\times$}{longer decode step when a 16-token\\prompt joins: it leaves the decode graph}\hfill
+    \keynum{2.8-4.2$\times$}{longer decode step when a 16-token\\prompt joins: it leaves the decode graph}\hfill
     \keynum{+10\%}{decode step with real prompts: about\\the cost of the extra experts they read}\hfill
-    \keynum{43\%}{throughput lost on 4 half nodes,\\while TP8 vs TEP8 moves it under 10\%}
+    \keynum{43\%}{throughput lost on 4 half nodes,\\while TP8 vs TEP8 moves it about 10\%}
 }
 
 \begin{columns}
@@ -73,8 +73,8 @@
     A 320B-parameter MoE does not fit on one GPU, so every forward pass is split over GPUs and nodes and
     pays for HBM reads and all-reduces on top of arithmetic.
     \begin{itemize}
-        \item \textbf{H1} Are prefill and decode limited by different resources?
-        \item \textbf{H2} Is one parallel layout best across batch, input length and topology?
+        \item \textbf{H1} Prefill and decode are limited by different resources.
+        \item \textbf{H2} No single parallel layout is best across batch, input length and topology.
     \end{itemize}
 
     \vspace{6mm}
@@ -134,7 +134,7 @@
     \end{minipage}\hfill
     \begin{minipage}[t]{0.48\linewidth}
         \textbf{8192-token prefill}: 241\,ms compute, 200\,ms all-reduce, no overlap. Experts turn
-        compute-bound only near 15K tokens.
+        compute-bound only near 21K tokens.
     \end{minipage}
 
     \vspace{5mm}
@@ -169,7 +169,7 @@
 
     \vspace{3mm}
     Compute and waiting do not move. Our model is within 10\% on two nodes but 23-28\% short on four.
-    \textbf{The cause is how vLLM starts its GPU workers}: one process per node spawns one per GPU.
+    \textbf{How vLLM starts its GPU workers reproduces the gap}: one process per node spawns one per GPU.
     Launched that way, an isolated 64\,MiB all-reduce takes 5.4-5.6\,ms, as in the server; with one
     process per GPU, as in \texttt{nccl-tests}, 4.4-4.6\,ms. NCCL settings, alternating with compute,
     memory pressure and CPU load do not explain it (T7).
@@ -188,10 +188,10 @@
     \includegraphics[width=\linewidth]{t4_winner.pdf}
 
     \vspace{3mm}
-    TP8 leads by 6-9\% at small batches, also with 1024 output tokens; TEP8 has a 1-3\% shorter TTFT for long single prompts.
+    TP8 leads by 7-10\% at small batches, also with 1024 output tokens; TEP8 has a 1-3\% shorter TTFT for long single prompts.
     Each layout wins the phase whose bottleneck it handles better (H1). In memory-bound decode, TEP8 waits for the GPU with the most active
     experts, 2.6$\times$ the mean at batch 1: what random routing gives at each step, so \textbf{a balancer
-    using past load cannot help} (vLLM's EPLB: up to +3\%). In prefill, its expert kernels are twice as fast.
+    using past load cannot help} (vLLM's EPLB: up to +4\%). In prefill, its expert kernels are twice as fast.
 
     \vspace{3mm}
     \verdict{H2 holds, narrowly: TEP8 prefills faster, TP8 decodes faster. Topology matters far more than layout.}
