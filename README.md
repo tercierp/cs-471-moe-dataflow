@@ -40,7 +40,7 @@ Results, method and limitations are in the report draft
 bash slurm/setup.sh                      # submits image build job, downloads + verifies weights (scratch.lock)
 bash slurm/setup.sh nccl                 # once the image job has finished: builds nccl-tests
 bash slurm/setup.sh prompts              # T5 real prompts: SPEED-Bench at the revision in scratch.lock
-python analysis/feasibility.py           # which sweep points fit in HBM
+python3 analysis/feasibility.py           # which sweep points fit in HBM
 ```
 
 Paths and SLURM settings live in [slurm/env.sh](slurm/env.sh). The serving
@@ -77,22 +77,27 @@ ROUTER_LOG=1 SWEEP=smoke sbatch $E slurm/serve.sbatch TP8          # expert rout
 # default in serve.sbatch): otherwise the first step of a new size can stall about 10 s
 # while one compiles (report, Limitations). The analysis counts only these runs.
 
-# T7 probes outside the server, on 4x2 (results/nccl/)
-sbatch $E --job-name=moe-4x2 --dependency=singleton slurm/ar_probe.sbatch     # nccl-tests: NCCL settings, busy CPU loops
-LAUNCH_TEST=1 sbatch $E $Q4 --ntasks-per-node=2 slurm/ar_interleave.sbatch    # one process per GPU vs spawned, as vLLM
+# T7 probes outside the server (results/nccl/)
+sbatch $E --job-name=moe-4x2 --dependency=singleton slurm/ar_probe.sbatch     # nccl-tests on 4x2: NCCL settings, busy CPU loops
+sbatch $E slurm/ar_interleave.sbatch                                          # PyTorch all-reduce after GEMM / idle, 2x4
+sbatch $E $Q4 --ntasks-per-node=2 slurm/ar_interleave.sbatch                  # the same on 4x2
+LAUNCH_TEST=1 sbatch $E slurm/ar_interleave.sbatch                            # one process per GPU vs spawned (as vLLM), 2x4
+LAUNCH_TEST=1 sbatch $E $Q4 --ntasks-per-node=2 slurm/ar_interleave.sbatch    # the same on 4x2
 
 # Analysis
-python analysis/parse_nccl.py && python analysis/predict_comm.py  # all-reduce model: results/nccl/, results/predictions/
-python analysis/roofline.py                                     # results/roofline/families.csv
-python analysis/aggregate_runs.py                               # T4 grid: results/sweeps/aggregate.csv, comparisons.csv
-python analysis/repeat_stats.py                                 # EPLB, 1024 output, T7, ceilings, stall check
-python analysis/figures.py && python analysis/poster_figures.py # every figure: submisisons/figures/
-python analysis/routing_sim.py                                  # TEP8 imbalance under random routing
-python analysis/stalls.py results/sweeps/<run>                  # engine stalls and first sizes in one run
-python analysis/ttft_order.py results/sweeps/<run>-ttft         # where real prompts gain TTFT
-python analysis/cpu_load.py results/sweeps/<run>-cpulog --window i8192
-python analysis/trace_breakdown.py results/sweeps/<run>-torchprof   # kernel time per family, on Kuma
-python analysis/router_stats.py results/sweeps/<run>-router     # experts per pass, on Kuma
+python3 analysis/parse_nccl.py && python3 analysis/predict_comm.py  # all-reduce model: results/nccl/, results/predictions/
+python3 analysis/roofline.py                                     # results/roofline/families.csv; on Kuma (reads the checkpoint)
+python3 analysis/aggregate_runs.py                               # T4 grid: results/sweeps/aggregate.csv, comparisons.csv
+#   (exits 1 while it reports job 5116470's stalled point, left out and rerun in a sixth job)
+python3 analysis/repeat_stats.py                                 # EPLB, 1024 output, T7, ceilings, stall check
+python3 analysis/figures.py                                      # report figures: submisisons/figures/; on Kuma (the roofline reads the checkpoint)
+python3 analysis/poster_figures.py                               # poster-only figures (p_*)
+python3 analysis/routing_sim.py                                  # TEP8 imbalance under random routing
+python3 analysis/stalls.py results/sweeps/<run>                  # engine stalls and first sizes in one run
+python3 analysis/ttft_order.py results/sweeps/<run>-ttft         # where real prompts gain TTFT
+python3 analysis/cpu_load.py results/sweeps/<run>-cpulog --window i8192
+python3 analysis/trace_breakdown.py results/sweeps/<run>-torchprof   # kernel time per family, on Kuma
+python3 analysis/router_stats.py results/sweeps/<run>-router     # experts per pass, on Kuma
 ```
 
 Baseline and sweep jobs write `env.txt` to their result directory: the nodes,
