@@ -1,0 +1,269 @@
+pid,name,allowed,cmdline
+28176,slurm_script,0-31,/bin/bash /var/spool/slurmd/job5223949/slurm_script
+28456,srun,0-31,"srun --overlap -N 4 --ntasks-per-node=1 bash -c 
+    sample=""$SLURM_SUBMIT_DIR/benchmarks/cpu_sample.py""
+    if command -v python3 >/dev/null; then exec python3 ""$sample"" ""$0""; fi
+    source ""$SLURM_S"
+28458,timeout,0-31,timeout 600 srun --mpi=pmix -N 4 --ntasks-per-node 2 /scratch/schranz/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+28459,srun,0-31,srun --mpi=pmix -N 4 --ntasks-per-node 2 /scratch/schranz/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+28460,srun,0-31,"srun --overlap -N 4 --ntasks-per-node=1 bash -c 
+    sample=""$SLURM_SUBMIT_DIR/benchmarks/cpu_sample.py""
+    if command -v python3 >/dev/null; then exec python3 ""$sample"" ""$0""; fi
+    source ""$SLURM_S"
+28472,srun,0-31,srun --mpi=pmix -N 4 --ntasks-per-node 2 /scratch/schranz/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+28523,all_reduce_perf,0-15,/scratch/schranz/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+28525,all_reduce_perf,16-31,/scratch/schranz/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+28526,python3,0-31,python3 /home/schranz/cs-471-moe-dataflow/benchmarks/cpu_sample.py /home/schranz/cs-471-moe-dataflow/results/nccl/5223949-4x2-t7
+28589,timeout,0-31,timeout 600 srun --mpi=pmix -N 4 --ntasks-per-node 2 /scratch/schranz/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+28590,srun,0-31,srun --mpi=pmix -N 4 --ntasks-per-node 2 /scratch/schranz/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+28591,srun,0-31,srun --mpi=pmix -N 4 --ntasks-per-node 2 /scratch/schranz/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+28622,all_reduce_perf,0-15,/scratch/schranz/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+28623,all_reduce_perf,16-31,/scratch/schranz/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+28676,timeout,0-31,timeout 600 srun --mpi=pmix -N 4 --ntasks-per-node 2 /scratch/schranz/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+28677,srun,0-31,srun --mpi=pmix -N 4 --ntasks-per-node 2 /scratch/schranz/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+28678,srun,0-31,srun --mpi=pmix -N 4 --ntasks-per-node 2 /scratch/schranz/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+28711,all_reduce_perf,0-15,/scratch/schranz/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+28712,all_reduce_perf,16-31,/scratch/schranz/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+28777,timeout,0-31,timeout 600 srun --mpi=pmix -N 4 --ntasks-per-node 2 /scratch/schranz/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+28778,srun,0-31,srun --mpi=pmix -N 4 --ntasks-per-node 2 /scratch/schranz/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+28779,srun,0-31,srun --mpi=pmix -N 4 --ntasks-per-node 2 /scratch/schranz/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+28810,all_reduce_perf,0-15,/scratch/schranz/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+28811,all_reduce_perf,16-31,/scratch/schranz/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+28868,srun,0-31,"srun --overlap -N 4 --ntasks-per-node=1 bash -c 
+        echo ""$(hostname -s) cpu4 loops: nproc=$(nproc) $(grep Cpus_allowed_list /proc/self/status)""
+        for i in $(seq 4); do timeout 300 bash -c "
+28869,sleep,0-31,sleep 20
+28870,srun,0-31,"srun --overlap -N 4 --ntasks-per-node=1 bash -c 
+        echo ""$(hostname -s) cpu4 loops: nproc=$(nproc) $(grep Cpus_allowed_list /proc/self/status)""
+        for i in $(seq 4); do timeout 300 bash -c "
+28902,bash,0-31,"/usr/bin/bash -c 
+        echo ""$(hostname -s) cpu4 loops: nproc=$(nproc) $(grep Cpus_allowed_list /proc/self/status)""
+        for i in $(seq 4); do timeout 300 bash -c ""while :; do :; done"" & done; w"
+28913,timeout,0-31,timeout 300 bash -c while :; do :; done
+28914,timeout,0-31,timeout 300 bash -c while :; do :; done
+28915,timeout,0-31,timeout 300 bash -c while :; do :; done
+28916,timeout,0-31,timeout 300 bash -c while :; do :; done
+28917,bash,0-31,bash -c while :; do :; done
+28918,bash,0-31,bash -c while :; do :; done
+28919,bash,0-31,bash -c while :; do :; done
+28920,bash,0-31,bash -c while :; do :; done
+28961,timeout,0-31,timeout 600 srun --mpi=pmix -N 4 --ntasks-per-node 2 /scratch/schranz/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+28962,srun,0-31,srun --mpi=pmix -N 4 --ntasks-per-node 2 /scratch/schranz/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+28963,srun,0-31,srun --mpi=pmix -N 4 --ntasks-per-node 2 /scratch/schranz/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+28994,all_reduce_perf,0-15,/scratch/schranz/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+28995,all_reduce_perf,16-31,/scratch/schranz/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+29058,sleep,0-31,sleep 5
+29059,srun,0-31,"srun --overlap -N 4 --ntasks-per-node=1 bash -c 
+        echo ""$(hostname -s) cpu8 loops: nproc=$(nproc) $(grep Cpus_allowed_list /proc/self/status)""
+        for i in $(seq 8); do timeout 300 bash -c "
+29060,sleep,0-31,sleep 20
+29061,srun,0-31,"srun --overlap -N 4 --ntasks-per-node=1 bash -c 
+        echo ""$(hostname -s) cpu8 loops: nproc=$(nproc) $(grep Cpus_allowed_list /proc/self/status)""
+        for i in $(seq 8); do timeout 300 bash -c "
+29092,bash,0-31,"/usr/bin/bash -c 
+        echo ""$(hostname -s) cpu8 loops: nproc=$(nproc) $(grep Cpus_allowed_list /proc/self/status)""
+        for i in $(seq 8); do timeout 300 bash -c ""while :; do :; done"" & done; w"
+29103,timeout,0-31,timeout 300 bash -c while :; do :; done
+29104,timeout,0-31,timeout 300 bash -c while :; do :; done
+29105,timeout,0-31,timeout 300 bash -c while :; do :; done
+29106,timeout,0-31,timeout 300 bash -c while :; do :; done
+29107,timeout,0-31,timeout 300 bash -c while :; do :; done
+29108,timeout,0-31,timeout 300 bash -c while :; do :; done
+29109,timeout,0-31,timeout 300 bash -c while :; do :; done
+29110,timeout,0-31,timeout 300 bash -c while :; do :; done
+29111,bash,0-31,bash -c while :; do :; done
+29112,bash,0-31,bash -c while :; do :; done
+29113,bash,0-31,bash -c while :; do :; done
+29114,bash,0-31,bash -c while :; do :; done
+29115,bash,0-31,bash -c while :; do :; done
+29116,bash,0-31,bash -c while :; do :; done
+29117,bash,0-31,bash -c while :; do :; done
+29118,bash,0-31,bash -c while :; do :; done
+29330,timeout,0-31,timeout 600 srun --mpi=pmix -N 4 --ntasks-per-node 2 /scratch/schranz/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+29331,srun,0-31,srun --mpi=pmix -N 4 --ntasks-per-node 2 /scratch/schranz/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+29332,srun,0-31,srun --mpi=pmix -N 4 --ntasks-per-node 2 /scratch/schranz/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+29363,all_reduce_perf,0-15,/scratch/schranz/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+29364,all_reduce_perf,16-31,/scratch/schranz/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+29427,sleep,0-31,sleep 5
+29429,srun,0-31,"srun --overlap -N 4 --ntasks-per-node=1 bash -c 
+        echo ""$(hostname -s) cpu16 loops: nproc=$(nproc) $(grep Cpus_allowed_list /proc/self/status)""
+        for i in $(seq 16); do timeout 300 bash -"
+29430,sleep,0-31,sleep 20
+29431,srun,0-31,"srun --overlap -N 4 --ntasks-per-node=1 bash -c 
+        echo ""$(hostname -s) cpu16 loops: nproc=$(nproc) $(grep Cpus_allowed_list /proc/self/status)""
+        for i in $(seq 16); do timeout 300 bash -"
+29462,bash,0-31,"/usr/bin/bash -c 
+        echo ""$(hostname -s) cpu16 loops: nproc=$(nproc) $(grep Cpus_allowed_list /proc/self/status)""
+        for i in $(seq 16); do timeout 300 bash -c ""while :; do :; done"" & done;"
+29473,timeout,0-31,timeout 300 bash -c while :; do :; done
+29474,timeout,0-31,timeout 300 bash -c while :; do :; done
+29475,timeout,0-31,timeout 300 bash -c while :; do :; done
+29476,timeout,0-31,timeout 300 bash -c while :; do :; done
+29477,timeout,0-31,timeout 300 bash -c while :; do :; done
+29478,timeout,0-31,timeout 300 bash -c while :; do :; done
+29479,timeout,0-31,timeout 300 bash -c while :; do :; done
+29480,timeout,0-31,timeout 300 bash -c while :; do :; done
+29481,timeout,0-31,timeout 300 bash -c while :; do :; done
+29482,timeout,0-31,timeout 300 bash -c while :; do :; done
+29483,timeout,0-31,timeout 300 bash -c while :; do :; done
+29484,timeout,0-31,timeout 300 bash -c while :; do :; done
+29485,timeout,0-31,timeout 300 bash -c while :; do :; done
+29486,timeout,0-31,timeout 300 bash -c while :; do :; done
+29487,timeout,0-31,timeout 300 bash -c while :; do :; done
+29488,timeout,0-31,timeout 300 bash -c while :; do :; done
+29489,bash,0-31,bash -c while :; do :; done
+29490,bash,0-31,bash -c while :; do :; done
+29491,bash,0-31,bash -c while :; do :; done
+29492,bash,0-31,bash -c while :; do :; done
+29493,bash,0-31,bash -c while :; do :; done
+29494,bash,0-31,bash -c while :; do :; done
+29495,bash,0-31,bash -c while :; do :; done
+29496,bash,0-31,bash -c while :; do :; done
+29497,bash,0-31,bash -c while :; do :; done
+29498,bash,0-31,bash -c while :; do :; done
+29499,bash,0-31,bash -c while :; do :; done
+29500,bash,0-31,bash -c while :; do :; done
+29501,bash,0-31,bash -c while :; do :; done
+29502,bash,0-31,bash -c while :; do :; done
+29503,bash,0-31,bash -c while :; do :; done
+29504,bash,0-31,bash -c while :; do :; done
+29601,timeout,0-31,timeout 600 srun --mpi=pmix -N 4 --ntasks-per-node 2 /scratch/schranz/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+29602,srun,0-31,srun --mpi=pmix -N 4 --ntasks-per-node 2 /scratch/schranz/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+29603,srun,0-31,srun --mpi=pmix -N 4 --ntasks-per-node 2 /scratch/schranz/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+29634,all_reduce_perf,0-15,/scratch/schranz/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+29635,all_reduce_perf,16-31,/scratch/schranz/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+29695,sleep,0-31,sleep 5
+29704,srun,0-31,"srun --overlap -N 4 --ntasks-per-node=1 bash -c 
+        echo ""$(hostname -s) cpu32 loops: nproc=$(nproc) $(grep Cpus_allowed_list /proc/self/status)""
+        for i in $(seq 32); do timeout 300 bash -"
+29705,sleep,0-31,sleep 20
+29706,srun,0-31,"srun --overlap -N 4 --ntasks-per-node=1 bash -c 
+        echo ""$(hostname -s) cpu32 loops: nproc=$(nproc) $(grep Cpus_allowed_list /proc/self/status)""
+        for i in $(seq 32); do timeout 300 bash -"
+29737,bash,0-31,"/usr/bin/bash -c 
+        echo ""$(hostname -s) cpu32 loops: nproc=$(nproc) $(grep Cpus_allowed_list /proc/self/status)""
+        for i in $(seq 32); do timeout 300 bash -c ""while :; do :; done"" & done;"
+29748,timeout,0-31,timeout 300 bash -c while :; do :; done
+29749,timeout,0-31,timeout 300 bash -c while :; do :; done
+29750,timeout,0-31,timeout 300 bash -c while :; do :; done
+29751,timeout,0-31,timeout 300 bash -c while :; do :; done
+29752,timeout,0-31,timeout 300 bash -c while :; do :; done
+29753,timeout,0-31,timeout 300 bash -c while :; do :; done
+29754,timeout,0-31,timeout 300 bash -c while :; do :; done
+29755,timeout,0-31,timeout 300 bash -c while :; do :; done
+29756,timeout,0-31,timeout 300 bash -c while :; do :; done
+29757,timeout,0-31,timeout 300 bash -c while :; do :; done
+29758,timeout,0-31,timeout 300 bash -c while :; do :; done
+29759,timeout,0-31,timeout 300 bash -c while :; do :; done
+29760,timeout,0-31,timeout 300 bash -c while :; do :; done
+29761,timeout,0-31,timeout 300 bash -c while :; do :; done
+29762,timeout,0-31,timeout 300 bash -c while :; do :; done
+29763,timeout,0-31,timeout 300 bash -c while :; do :; done
+29764,timeout,0-31,timeout 300 bash -c while :; do :; done
+29765,timeout,0-31,timeout 300 bash -c while :; do :; done
+29766,timeout,0-31,timeout 300 bash -c while :; do :; done
+29767,timeout,0-31,timeout 300 bash -c while :; do :; done
+29768,timeout,0-31,timeout 300 bash -c while :; do :; done
+29769,timeout,0-31,timeout 300 bash -c while :; do :; done
+29770,timeout,0-31,timeout 300 bash -c while :; do :; done
+29771,timeout,0-31,timeout 300 bash -c while :; do :; done
+29772,timeout,0-31,timeout 300 bash -c while :; do :; done
+29773,timeout,0-31,timeout 300 bash -c while :; do :; done
+29774,timeout,0-31,timeout 300 bash -c while :; do :; done
+29775,timeout,0-31,timeout 300 bash -c while :; do :; done
+29776,timeout,0-31,timeout 300 bash -c while :; do :; done
+29777,timeout,0-31,timeout 300 bash -c while :; do :; done
+29778,timeout,0-31,timeout 300 bash -c while :; do :; done
+29779,timeout,0-31,timeout 300 bash -c while :; do :; done
+29780,bash,0-31,bash -c while :; do :; done
+29781,bash,0-31,bash -c while :; do :; done
+29782,bash,0-31,bash -c while :; do :; done
+29783,bash,0-31,bash -c while :; do :; done
+29784,bash,0-31,bash -c while :; do :; done
+29785,bash,0-31,bash -c while :; do :; done
+29786,bash,0-31,bash -c while :; do :; done
+29787,bash,0-31,bash -c while :; do :; done
+29788,bash,0-31,bash -c while :; do :; done
+29789,bash,0-31,bash -c while :; do :; done
+29790,bash,0-31,bash -c while :; do :; done
+29791,bash,0-31,bash -c while :; do :; done
+29792,bash,0-31,bash -c while :; do :; done
+29793,bash,0-31,bash -c while :; do :; done
+29794,bash,0-31,bash -c while :; do :; done
+29795,bash,0-31,bash -c while :; do :; done
+29796,bash,0-31,bash -c while :; do :; done
+29797,bash,0-31,bash -c while :; do :; done
+29798,bash,0-31,bash -c while :; do :; done
+29799,bash,0-31,bash -c while :; do :; done
+29800,bash,0-31,bash -c while :; do :; done
+29801,bash,0-31,bash -c while :; do :; done
+29802,bash,0-31,bash -c while :; do :; done
+29803,bash,0-31,bash -c while :; do :; done
+29804,bash,0-31,bash -c while :; do :; done
+29805,bash,0-31,bash -c while :; do :; done
+29806,bash,0-31,bash -c while :; do :; done
+29807,bash,0-31,bash -c while :; do :; done
+29808,bash,0-31,bash -c while :; do :; done
+29809,bash,0-31,bash -c while :; do :; done
+29810,bash,0-31,bash -c while :; do :; done
+29811,bash,0-31,bash -c while :; do :; done
+29957,timeout,0-31,timeout 600 srun --mpi=pmix -N 4 --ntasks-per-node 2 /scratch/schranz/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+29958,srun,0-31,srun --mpi=pmix -N 4 --ntasks-per-node 2 /scratch/schranz/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+29959,srun,0-31,srun --mpi=pmix -N 4 --ntasks-per-node 2 /scratch/schranz/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+29990,all_reduce_perf,0-15,/scratch/schranz/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+29991,all_reduce_perf,16-31,/scratch/schranz/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+30056,sleep,0-31,sleep 5
+30080,srun,0-31,"srun --overlap -N 4 --ntasks-per-node=1 bash -c 
+        source ""$SLURM_SUBMIT_DIR/slurm/env.sh""
+        for g in $(seq 0 $((SLURM_GPUS_ON_NODE - 1))); do
+            CUDA_VISIBLE_DEVICES=$g vllm_exec"
+30081,sleep,0-31,sleep 60
+30082,srun,0-31,"srun --overlap -N 4 --ntasks-per-node=1 bash -c 
+        source ""$SLURM_SUBMIT_DIR/slurm/env.sh""
+        for g in $(seq 0 $((SLURM_GPUS_ON_NODE - 1))); do
+            CUDA_VISIBLE_DEVICES=$g vllm_exec"
+30113,bash,0-31,"/usr/bin/bash -c 
+        source ""$SLURM_SUBMIT_DIR/slurm/env.sh""
+        for g in $(seq 0 $((SLURM_GPUS_ON_NODE - 1))); do
+            CUDA_VISIBLE_DEVICES=$g vllm_exec python3 -c ""
+import time, torc"
+30123,bash,0-31,"/usr/bin/bash -c 
+        source ""$SLURM_SUBMIT_DIR/slurm/env.sh""
+        for g in $(seq 0 $((SLURM_GPUS_ON_NODE - 1))); do
+            CUDA_VISIBLE_DEVICES=$g vllm_exec python3 -c ""
+import time, torc"
+30124,bash,0-31,"/usr/bin/bash -c 
+        source ""$SLURM_SUBMIT_DIR/slurm/env.sh""
+        for g in $(seq 0 $((SLURM_GPUS_ON_NODE - 1))); do
+            CUDA_VISIBLE_DEVICES=$g vllm_exec python3 -c ""
+import time, torc"
+30134,sleep,0-31,sleep 1
+30138,starter,0-31,Apptainer runtime parent: vllm-f8649f17426c.sif
+30162,python3,0-31,"/usr/bin/python3 -c 
+import time, torch
+a = torch.randn(8192, 8192, device=""cuda"", dtype=torch.bfloat16)
+end = time.time() + 300
+while time.time() < end:
+    for _ in range(20): b = a @ a
+    torch.cu"
+30176,squashfuse_ll,0-31,"/usr/libexec/apptainer/bin/squashfuse_ll -f -o allow_other,ro,uid=264620,gid=30133,offset=49152 /proc/self/fd/3 /var/lib/apptainer/mnt/session/rootfs"
+30194,starter,0-31,Apptainer runtime parent: vllm-f8649f17426c.sif
+30218,python3,0-31,"/usr/bin/python3 -c 
+import time, torch
+a = torch.randn(8192, 8192, device=""cuda"", dtype=torch.bfloat16)
+end = time.time() + 300
+while time.time() < end:
+    for _ in range(20): b = a @ a
+    torch.cu"
+30232,squashfuse_ll,0-31,"/usr/libexec/apptainer/bin/squashfuse_ll -f -o allow_other,ro,uid=264620,gid=30133,offset=49152 /proc/self/fd/3 /var/lib/apptainer/mnt/session/rootfs"
+30386,timeout,0-31,timeout 600 srun --mpi=pmix -N 4 --ntasks-per-node 2 /scratch/schranz/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+30387,srun,0-31,srun --mpi=pmix -N 4 --ntasks-per-node 2 /scratch/schranz/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+30388,srun,0-31,srun --mpi=pmix -N 4 --ntasks-per-node 2 /scratch/schranz/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+30420,all_reduce_perf,0-15,/scratch/schranz/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+30421,all_reduce_perf,16-31,/scratch/schranz/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+30504,sleep,0-31,sleep 5
+30512,timeout,0-31,timeout 600 srun --mpi=pmix -N 4 --ntasks-per-node 2 /scratch/schranz/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+30513,srun,0-31,srun --mpi=pmix -N 4 --ntasks-per-node 2 /scratch/schranz/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+30514,srun,0-31,srun --mpi=pmix -N 4 --ntasks-per-node 2 /scratch/schranz/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+30545,all_reduce_perf,0-15,/scratch/schranz/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16
+30546,all_reduce_perf,16-31,/scratch/schranz/moe-dataflow/nccl-tests-v2.21.1/build/all_reduce_perf -b 1M -e 128M -f 2 -g 1 -w 20 -n 100 -d bfloat16

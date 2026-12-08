@@ -1,0 +1,48 @@
+# nccl-tests version 2.21.1 (afd59ab) nccl-headers=23007 nccl-library=23007
+# Collective test starting: all_gather_perf
+# nThread 1 nGpus 1 minBytes 8 maxBytes 134217728 step: 2(factor) warmup iters: 20 iters: 100 agg iters: 1 validation: 1 graph: 0 unalign: 0
+#
+# Using devices
+#  Rank  0 Group  0 Pid 3245187 on      kh071 device  0 [0000:03:00] NVIDIA H100
+#  Rank  1 Group  0 Pid 3245188 on      kh071 device  1 [0000:04:00] NVIDIA H100
+#  Rank  2 Group  0 Pid 3245189 on      kh071 device  2 [0000:e3:00] NVIDIA H100
+#  Rank  3 Group  0 Pid 3245190 on      kh071 device  3 [0000:e4:00] NVIDIA H100
+#  Rank  4 Group  0 Pid 2762570 on      kh072 device  0 [0000:03:00] NVIDIA H100
+#  Rank  5 Group  0 Pid 2762571 on      kh072 device  1 [0000:04:00] NVIDIA H100
+#  Rank  6 Group  0 Pid 2762572 on      kh072 device  2 [0000:e3:00] NVIDIA H100
+#  Rank  7 Group  0 Pid 2762573 on      kh072 device  3 [0000:e4:00] NVIDIA H100
+#
+#                                                              out-of-place                       in-place
+#       size         count      type   redop    root     time   algbw   busbw  #wrong     time   algbw   busbw  #wrong
+#        (B)    (elements)                               (us)  (GB/s)  (GB/s)             (us)  (GB/s)  (GB/s)        
+           0             0  bfloat16    none      -1     0.12    0.00    0.00       0     0.11    0.00    0.00       0
+           0             0  bfloat16    none      -1     0.11    0.00    0.00       0     0.11    0.00    0.00       0
+           0             0  bfloat16    none      -1     0.11    0.00    0.00       0     0.11    0.00    0.00       0
+           0             0  bfloat16    none      -1     0.11    0.00    0.00       0     0.11    0.00    0.00       0
+         128             8  bfloat16    none      -1    19.85    0.01    0.01       0    21.48    0.01    0.01       0
+         256            16  bfloat16    none      -1    19.70    0.01    0.01       0    19.44    0.01    0.01       0
+         512            32  bfloat16    none      -1    19.66    0.03    0.02       0    19.76    0.03    0.02       0
+        1024            64  bfloat16    none      -1    20.24    0.05    0.04       0    19.86    0.05    0.05       0
+        2048           128  bfloat16    none      -1    20.20    0.10    0.09       0    20.04    0.10    0.09       0
+        4096           256  bfloat16    none      -1    20.46    0.20    0.18       0    20.22    0.20    0.18       0
+        8192           512  bfloat16    none      -1    20.62    0.40    0.35       0    20.54    0.40    0.35       0
+       16384          1024  bfloat16    none      -1    21.56    0.76    0.67       0    21.34    0.77    0.67       0
+       32768          2048  bfloat16    none      -1    23.28    1.41    1.23       0    23.24    1.41    1.23       0
+       65536          4096  bfloat16    none      -1    26.16    2.51    2.19       0    25.84    2.54    2.22       0
+      131072          8192  bfloat16    none      -1    30.25    4.33    3.79       0    29.93    4.38    3.83       0
+      262144         16384  bfloat16    none      -1    40.33    6.50    5.69       0    40.10    6.54    5.72       0
+      524288         32768  bfloat16    none      -1    53.91    9.73    8.51       0    53.61    9.78    8.56       0
+     1048576         65536  bfloat16    none      -1    90.71   11.56   10.11       0    90.01   11.65   10.19       0
+     2097152        131072  bfloat16    none      -1   103.86   20.19   17.67       0   102.65   20.43   17.88       0
+     4194304        262144  bfloat16    none      -1   137.41   30.52   26.71       0   133.32   31.46   27.53       0
+     8388608        524288  bfloat16    none      -1   195.44   42.92   37.56       0   192.73   43.52   38.08       0
+    16777216       1048576  bfloat16    none      -1   337.25   49.75   43.53       0   336.07   49.92   43.68       0
+    33554432       2097152  bfloat16    none      -1   650.99   51.54   45.10       0   645.68   51.97   45.47       0
+    67108864       4194304  bfloat16    none      -1  1277.50   52.53   45.97       0  1262.10   53.17   46.53       0
+   134217728       8388608  bfloat16    none      -1  2526.29   53.13   46.49       0  2512.67   53.42   46.74       0
+# Out of bounds values : 0 OK
+# Avg bus bandwidth    : 11.8987 
+#
+# Collective test concluded: all_gather_perf
+#
+
