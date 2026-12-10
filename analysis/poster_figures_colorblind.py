@@ -27,7 +27,7 @@ from run_filter import first_runs, measured  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 OUT = REPO / "submisisons/figures"
-SWEEPS = REPO / "results/sweeps"
+SWEEPS = REPO / "results/sweeps/first-runs"
 # New Colorblind Colorpalette
 BLUE, ORANGE, RED, PINK, GREEN, GREY = "#0072B2", "#E69F00", "#D55E00", "#CC79A7", "#009E73", "#000000"
 
