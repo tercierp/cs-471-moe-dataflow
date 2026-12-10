@@ -29,7 +29,7 @@ REPO = Path(__file__).resolve().parents[1]
 OUT = REPO / "submisisons/figures"
 SWEEPS = REPO / "results/sweeps"
 # New Colorblind Colorpalette
-BLUE, ORANGE, RED, PINK, GREEN, GREY = "#0072B2", "#D55E00", "#D55E00", "#CC79A7", "#009E73", "#000000"
+BLUE, ORANGE, RED, PINK, GREEN, GREY = "#0072B2", "#E69F00", "#D55E00", "#CC79A7", "#009E73", "#000000"
 
 
 def model_ms():
@@ -394,7 +394,7 @@ def timeline():
         ax.barh(y, ar, left=start_ar, color=RED, height=0.6, edgecolor="white")
         ax.barh(y, 0.6, left=start_ar + ar, color="#DDDDDD", height=0.6, edgecolor="white")
     ax.set_yticks(range(3), [n for n, _ in lanes[::-1]])
-    for x, label, color in [(1.6, "compute", GREEN), (3.85, "wait", "#C46A6D"), (5.2, "transfer", RED), (6.5, "idle", "#888888")]:
+    for x, label, color in [(1.6, "compute", GREEN), (3.85, "wait", PINK), (5.2, "transfer", RED), (6.5, "idle", "#888888")]:
         ax.text(x, 2.55, label, ha="center", fontsize=8, color=color, fontweight="bold")
     ax.set_ylim(-0.5, 2.9)
     ax.set_xlim(0, 7.2)
