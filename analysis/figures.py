@@ -187,12 +187,12 @@ def roofline():
     # (phase, tokens in the pass, requests): a decode step of batch b passes b tokens.
     shapes = {p: ("decode", b, b) if o > 1 else ("prefill", i, 1) for p in POINTS for b, i, o in [shape(p)]}
     rows = []
-    fig, ax = plt.subplots(figsize=(3.6, 2.8))
+    fig, ax = plt.subplots(figsize=(3.8, 3.6))
     ridge = p / b
     ax.plot([0.5, ridge, 3000], [0.5 * b / 1e12, p / 1e12, p / 1e12], color="black", linewidth=1)
-    ax.text(ridge, p / 1e12 * 1.25, f"ridge {ridge:.0f} FLOP/B", fontsize=7, ha="center")
+    ax.text(ridge * 0.85, p / 1e12 * 1.3, f"ridge {ridge:.0f} FLOP/B", fontsize=7, ha="right")
     ax.text(1.5, 1.5 * b / 1e12 * 1.6, f"HBM {b / 1e12:.2f} TB/s", fontsize=7, rotation=33)
-    ax.text(1500, p / 1e12 * 0.6, f"FP8 {p / 1e15:.2f} PFLOP/s", fontsize=7, ha="center")
+    ax.text(ridge * 1.15, p / 1e12 * 1.3, f"FP8 {p / 1e15:.2f} PFLOP/s", fontsize=7, ha="left")
     markers = dict(zip(POINTS, "osvP^D"))
     for (layout, topology), points in sorted(runs.items()):
         if topology != "2x4":
@@ -229,13 +229,17 @@ def roofline():
     ax.set_xlabel("Arithmetic intensity (FLOP/byte)")
     ax.set_ylabel("Achieved TFLOP/s per GPU")
     from matplotlib.lines import Line2D
+    # Groups with a measured time only: the output layer runs after the profiled step (no 92nd
+    # collective, its logits gather, in any step), so it has no point.
+    plotted = {r["family"] for r in rows}
     legend = [Line2D([], [], marker="o", linestyle="", color=COLORS[g], label=LABELS[g] if g != "moe" else "Routed experts")
-              for g in ["moe", *gemm_groups]]
+              for g in ["moe", *gemm_groups] if g in plotted]
     legend.append(Line2D([], [], marker="o", linestyle="", markerfacecolor="white", markeredgecolor="black",
                          label="black edge: TEP8 experts"))
     legend += [Line2D([], [], marker=m, linestyle="", color="gray", label=POINTS[k].replace("\n", " "))
                for k, m in markers.items()]
-    ax.legend(handles=legend, fontsize=6, frameon=False, loc="upper left")
+    ax.set_ylim(top=p / 1e12 * 3)
+    ax.legend(handles=legend, fontsize=6, frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.18), ncol=3)
     save(fig, "roofline", rows)
 
 

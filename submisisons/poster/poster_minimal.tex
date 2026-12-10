@@ -1,7 +1,9 @@
 % CS-471 poster, minimal variant of poster_draft.tex (same numbers), A0 portrait, in the style of the PARSA lab posters: a 3x3 grid, one figure per
 % block, at most two short phrases, a conclusion bar, thumbs for problems and fixes.
-% Compile with pdflatex (Overleaf). Figures: analysis/poster_figures_colorblind.py (colourblind-safe palette),
-% upload submisisons/figures-colorblind/ next to this file as figures-colorblind/.
+% Compile with pdflatex (Overleaf). Figures: analysis/figures.py and analysis/poster_figures.py,
+% upload submisisons/figures/ next to this file as figures/.
+% Colours: Okabe-Ito qualitative scheme from the colorblind package (CTAN), safe for all common
+% colour-vision deficiencies. Problems and fixes are also told apart by the thumb's direction.
 \documentclass[25pt, a0paper, portrait, margin=0mm, innermargin=16mm,
                blockverticalspace=14mm, colspace=14mm, subcolspace=8mm]{tikzposter}
 \usepackage[utf8]{inputenc}
@@ -11,15 +13,19 @@
 \usepackage{graphicx}
 \usepackage{booktabs}
 \usepackage{fontawesome5}
-\graphicspath{{../figures-colorblind/}{figures-colorblind/}}
+% OkabeIto defines OI1..OI7 (and OI0 = black); keep-defaults leaves xcolor's red, blue, ... and
+% \color untouched, since the poster only uses the semantic names below.
+\usepackage[OkabeIto, keep-defaults]{colorblind}
+\graphicspath{{../figures/}{figures/}}
 
-\definecolor{parsablue}{HTML}{2F5D8A}
-\definecolor{bad}{HTML}{C44E52}
-\definecolor{good}{HTML}{3A8A4F}
+% Semantic colours: change the scheme here and the whole poster follows.
+\colorlet{parsablue}{OI5}   % blue        #0072B2  frame, titles, conclusion bars
+\colorlet{bad}{OI6}         % vermillion  #D55E00  problems
+\colorlet{good}{OI3}        % bluish green #009E73 fixes
 \definecolorstyle{parsa}{
-    \definecolor{colorOne}{HTML}{2F5D8A}
-    \definecolor{colorTwo}{HTML}{FFFFFF}
-    \definecolor{colorThree}{HTML}{FFFFFF}
+    \colorlet{colorOne}{parsablue}
+    \colorlet{colorTwo}{white}
+    \colorlet{colorThree}{white}
 }{
     \colorlet{backgroundcolor}{white}
     \colorlet{framecolor}{colorOne}
@@ -49,28 +55,30 @@
 \newcommand{\bad}[1]{\par\noindent{\color{bad}\Large\faThumbsDown}\hspace{6mm}#1\par\vspace{3mm}}
 \newcommand{\good}[1]{\par\noindent{\color{good}\Large\faThumbsUp}\hspace{6mm}#1\par\vspace{3mm}}
 \newcommand{\plain}[1]{\par\noindent{\color{parsablue}\faAngleRight}\hspace{5mm}#1\par\vspace{2mm}}
+% A sub-point under a \plain line: indented, smaller symbol.
+\newcommand{\subplain}[1]{\par\noindent\hspace*{12mm}{\color{parsablue}\small\faCaretRight}\hspace{5mm}#1\par\vspace{2mm}}
 % The block's conclusion, in a bar across its bottom.
 \newcommand{\takeaway}[1]{\par\vfill\vspace{6mm}\noindent\colorbox{parsablue}{\parbox{\dimexpr\linewidth-2\fboxsep}{%
     \centering\vspace{4mm}{\Large\color{white}#1}\vspace{4mm}}}}
 % Every block has the same body height, so the nine boxes are the same size and the
 % conclusion bars line up at the bottom (\takeaway starts with \vfill).
-\newlength{\bodyheight}\setlength{\bodyheight}{27cm}
+\newlength{\bodyheight}\setlength{\bodyheight}{28cm}
 \newcommand{\cell}[2]{\block{#1}{\begin{minipage}[t][\bodyheight][t]{\linewidth}#2\end{minipage}}}
 \newcommand{\question}[1]{\par\vspace{4mm}{\centering\Large\color{bad}#1\par}}
 
-\title{\fontsize{110}{120}\selectfont\bfseries Where'd All The Time Go?}
+\title{\fontsize{110}{120}\selectfont\bfseries Where the Time Goes}
 \author{\fontsize{58}{66}\selectfont\bfseries Serving a 320B-Parameter Mixture-of-Experts Model on 8 H100 GPUs\\[14mm]
     \fontsize{40}{48}\selectfont\mdseries\color{black} Paul Tercier, \quad Saransh Chopra, \quad Simon Schranz}
-\institute{\fontsize{30}{36}\selectfont\color{black!70} CS-471, EPFL. \quad \quad GLM-5.3-Flash on vLLM. \quad \quad SCITAS Kuma cluster.}
+\institute{\fontsize{30}{36}\selectfont\color{black!70} CS-471, EPFL \quad\textbullet\quad GLM-5.3-Flash on vLLM \quad\textbullet\quad SCITAS Kuma cluster}
 
 \begin{document}
-\maketitle[width=0.94\paperwidth, titletoblockverticalspace=24mm]
+\maketitle[width=1\paperwidth, titletoblockverticalspace=5mm]
 
 % ------------------------------------------------------------------ row 1: the question and the method
 \begin{columns}
 \column{0.333}
 \cell{MoE Serving on 8 GPUs}{
-    \fig{14cm}{p_setup.pdf}
+    \fig{14cm}{figures-colorblind/p_setup.pdf}
     \plain{320B parameters, 18B active per token}
     \plain{304 GB of experts: more than three 94 GB GPUs}
     \question{Where does the step time go?}
@@ -80,15 +88,24 @@
 }
 \column{0.333}
 \cell{Measuring Without Counters}{
-    \fig{14cm}{p_timeline.pdf}
-    \plain{Kernel timelines of all 8 GPUs}
-    \plain{Roofline from the checkpoint's shapes}
-    \plain{All-reduce model from \texttt{nccl-tests}}
-    \takeaway{Each GPU's step split into four parts}
+    \fig{14cm}{figures-colorblind/p_timeline.pdf}
+    
+     \plain{\textbf{Analytical roofline} compare intensity to the ridge of the model $\rightarrow$ performance upper-bound :}
+     \subplain{Estimate read bandwidth and matrix mul benchmark $\rightarrow$ achievable peak of 660–870 FLOP/B}
+    \plain{\textbf{Kernel timelines $t_{k}$} of all 8 GPUs for utilization}
+    \subplain{Nsight CUDA trace / VLLM's PyTorch profiler}
+    \subplain{$\Rightarrow$ bounding factors (B/W, compute, latency)}
+    
+    \plain{\textbf{Overlap} between classes and communication}
+    \subplain{$ t_{step} = t_{comp} + t_{HBM} + t_{intra} + t_{inter} + t_{CPU}$}
+      
+    \takeaway{Exclusive time split per step and GPU}
 }
 \column{0.333}
 \cell{Experiments}{
-    \vspace{4mm}
+    \vspace{1cm}
+    \plain{Different experiments meant to cover different possibilities and behaviors :}
+    \vspace{2cm}
     {\large
     \begin{tabular}{@{}l l@{}}
         \toprule
@@ -102,7 +119,7 @@
         \textbf{T8} & 4-node all-reduce: NCCL, CPU, processes \\
         \bottomrule
     \end{tabular}}
-    \vspace{8mm}
+    \vspace{2cm}
     \plain{Random tokens, fixed lengths, batch kept full}
     \plain{3-5 runs per point, kernel traces once}
     \plain{A setting wins only if all its runs beat the other's}
@@ -115,27 +132,27 @@
 \begin{columns}
 \column{0.333}
 \cell{Where the Step Time Goes}{
-    \fig{16.5cm}{p_split.pdf}
-    \bad{Decode: all-reduce 26-43\% of the step}
-    \bad{512 tokens: GPU work under half the pass}
-    \bad{8192 tokens: all-reduce 83-93\% of compute}
+    \fig{16.5cm}{figures-colorblind/p_split.pdf}
+    \plain{Decode: all-reduce 26-43\% of the step}
+    \plain{512 tokens: GPU work under half the pass}
+    \plain{8192 tokens: all-reduce 83-93\% of compute}
     \takeaway{All-reduce takes 26-69\% of every step}
 }
 \column{0.333}
 \cell{Kernel Inefficiency}{
-    \fig{16.5cm}{p_roofline_narrow.pdf}
-    \bad{Decode experts at 2-13 FLOP/B, ridge at 637}
-    \plain{8192 tokens: dense, MLA, output past the ridge}
-    \bad{8192-token prefill: experts at 341 FLOP/B}
-    \bad{Real prompts: up to +10\%, more experts active}
+    \fig{16.5cm}{figures-colorblind/p_roofline_narrow.pdf}
+    \plain{Decode experts at 2-13 FLOP/B, ridge at 637}
+    \plain{8192 tokens: dense MLP, MLA past the ridge}
+    \plain{8192-token prefill: experts at 341 FLOP/B}
+    \plain{Real prompts: up to +10\%, more experts active}
     \takeaway{Phases differ in their kernels}
 }
 \column{0.333}
 \cell{Launch Inefficiency}{
-    \fig{16.5cm}{p_graphs.pdf}
-    \bad{Past 256 tokens: 27-61 ms of CPU overhead}
-    \good{Graphs to 1024 tokens: -44\% for 8\% of KV cache}
-    \bad{Prompt joining decode: 2.8-14$\times$ longer step}
+    \fig{16.5cm}{figures-colorblind/p_graphs.pdf}
+    \plain{Past 256 tokens: 27-61 ms of CPU overhead}
+    \plain{Graphs to 1024 tokens: -44\% for 8\% of KV cache}
+    \plain{Prompt joining decode: 2.8-14$\times$ longer step}
     \takeaway{Prefill past 256 tokens waits for the CPU}
 }
 \end{columns}
@@ -144,14 +161,16 @@
 \begin{columns}
 \column{0.333}
 \cell{Topology Inefficiency}{
-    \fig{16.5cm}{p_topology.pdf}
-    \bad{4 half nodes: +301-305 ms all-reduce, both layouts}
+    \fig{16.5cm}{figures-colorblind/p_topology.pdf}
+    \bad{\textbf{4x2} (half nodes) : additional 300ms of \textbf{all-reduce}}
+     \subplain{Work is shared between more nodes, which increases communication overall}
+    \subplain{Bigger share of communication is done inter-node on infiniBand instead of using intra-node NVLink}
     \bad{4$\times$2: 64 MiB all-reduce +23\% as vLLM starts it}
     \takeaway{Use few, full nodes}
 }
 \column{0.333}
 \cell{Layout Inefficiency}{
-    \fig{16.5cm}{p_layout.pdf}
+    \fig{16.5cm}{figures-colorblind/p_layout.pdf}
     \bad{Batch $\le$32: TEP8 waits 3-5$\times$ (most experts)}
     \bad{Output 1024: TEP8 still 7-9\% behind at batch $\le$8}
     \bad{Expert balancing: TEP8 decode +1-2\%}
@@ -160,15 +179,23 @@
 }
 \column{0.333}
 \cell{Efficient MoE Serving}{
-    \vspace{6mm}
+    \plain{Our recommendations from what we measured and analyzed :}
+
+    \vspace{1cm}
+
     \good{As few nodes as possible, all GPUs of each}
     \good{TP8 at small batches}
     \good{TEP8 only if long-prompt TTFT matters most}
     \good{CUDA graphs up to 1024 tokens}
     \good{Calibrate all-reduces as vLLM starts them}
+
+    \vspace{1cm}
+    
     \plain{Open: steps with a prompt +27-31 ms over decode}
     \plain{Open: TP8 experts 2$\times$ slower at 8192 tokens}
-    \vspace{6mm}
+  
+    \vspace{1cm}
+    
     {\Large\color{parsablue}\textbf{H1} in part: kernels differ, network shared\par
      \textbf{H2} holds narrowly: each layout wins a phase\par}
     \takeaway{Topology matters far more than layout}
