@@ -14,8 +14,8 @@ ID (analysis/run_filter.py).
                  replicated experts (-eplb16).
     T8 server    all-reduce transfer per 8192-token pass of TP8 on 4x2 (trace_summary.csv), per
                  NCCL setting: default (-t7-torchprof), Ring, Tree, 8 channels.
-                 The mean per all-reduce is the pass over its 90 all-reduces of 64 MiB (the
-                 91st, of the embedding, is small). The draft's per-all-reduce times are
+                 The mean per all-reduce is the pass over its 91 all-reduces of 64 MiB (2 per
+                 layer plus the embedding's, all the same size). The draft's per-all-reduce times are
                  medians over the kernels in the raw traces, so they differ slightly.
     T8 probes    64 MiB all-reduce in nccl-tests (results/nccl/first-runs/<job>-4x2-t7/) per condition,
                  and in the PyTorch probe (<job>-<NxG>-interleave.jsonl) per pattern. Only runs
@@ -42,7 +42,7 @@ GEMM = REPO / "results/gemm"
 
 T5_POINTS = [(1, 512), (8, 512), (32, 4096), (128, 512), (8, 32768)]
 ALLREDUCE_64MIB = 67108864
-PASS_ALLREDUCES = 90
+PASS_ALLREDUCES = 91
 
 
 def show(label, values, unit="ms", digits=2):

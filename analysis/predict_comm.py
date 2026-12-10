@@ -48,7 +48,8 @@ HIDDEN_SIZE = 4096
 NUM_LAYERS = 45
 HC_MULT = 4
 ACTIVATION_BYTES = 2  # BF16
-ALL_REDUCES_PER_PASS = 2 * NUM_LAYERS
+# 2 per layer plus the vocab-parallel embedding's, all of tokens x hidden size: 91 in every trace.
+ALL_REDUCES_PER_PASS = 2 * NUM_LAYERS + 1
 NICS_PER_NODE = 2  # mlx5_2, mlx5_3 in env.txt; confirm in the NCCL INIT logs
 
 PASS_SIZES = {"decode": [1, 8, 32, 128], "prefill": [512, 2048, 4096, 8192]}

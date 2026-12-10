@@ -93,7 +93,7 @@ def setup():
         for k in range(3):  # a few whole experts
             top.add_patch(Rectangle((x2 + 0.08 + k * 0.25, y + 0.08), 0.2, 0.54, facecolor=ORANGE,
                                     alpha=0.5 + 0.15 * k, linewidth=0))
-    top.text(4.45, -0.38, "both: 2 all-reduces per layer, 91 per pass", ha="center", fontsize=7, color="#444444")
+    top.text(4.45, -0.38, "both: 2 all-reduces per layer + 1, 91 per pass", ha="center", fontsize=7, color="#444444")
 
     # Topologies: 2 nodes x 4 GPUs and 4 nodes x 2 GPUs.
     bot.set_xlim(-0.2, 9.4)
@@ -299,6 +299,8 @@ def roofline_narrow():
     legend = [Line2D([], [], marker="o", linestyle="", color=BLUE, label="Routed experts"),
               Line2D([], [], marker="o", linestyle="", color=GREEN, label="Other GEMMs")]
     legend += [Line2D([], [], marker=m, linestyle="", color="gray", label=names[k]) for k, m in markers.items()]
+    legend.append(Line2D([], [], marker="o", linestyle="", color="white", markeredgecolor="black",
+                         label="black edge: TEP8"))
     ax.legend(handles=legend, fontsize=5.5, frameon=False, loc="lower right", ncol=2)
     save(fig, "p_roofline_narrow")
 
@@ -361,6 +363,10 @@ def layout():
     rows = {(r["topology"], int(r["batch"])): r for r in csv.DictReader((OUT / "t4_winner.csv").open())
             if r["input_len"] == "512"}
     batches = [1, 8, 32, 128]
+    verdict = {(r["a"].split()[1], int(r["batch"])): r["verdict"]
+               for r in csv.DictReader((SWEEPS / "comparisons.csv").open())
+               if r["compare"] == "layout" and r["metric"] == "output_tokens_per_s"
+               and r["input_len"] == "512" and r["output_len"] == "128"}
     fig, ax = plt.subplots(figsize=(4.2, 2.0))
     out = []
     for k, (topo, color) in enumerate([("2x4", BLUE), ("4x2", ORANGE)]):
@@ -368,15 +374,20 @@ def layout():
         out += [{"topology": topo, "batch": b, "tep8_vs_tp8_pct": round(v, 1)} for b, v in zip(batches, vals)]
         xs = [i + (k - 0.5) * 0.36 for i in range(len(batches))]
         ax.bar(xs, vals, 0.36, color=color, label=topo.replace("x", "×"))
+        for x, v, b in zip(xs, vals, batches):
+            if verdict[(topo, b)] != "separated":  # the 5 runs of each layout overlap
+                ax.bar(x, v, 0.36, color="white", alpha=0.55, hatch="////", edgecolor=color, linewidth=0)
         for x, v in zip(xs, vals):
             ax.text(x, v + (0.4 if v >= 0 else -0.4), f"{v:+.0f}%", ha="center", va="bottom" if v >= 0 else "top",
                     fontsize=6.5)
     ax.axhline(0, color="black", lw=0.8)
     ax.set_xticks(range(len(batches)), [f"batch {b}" for b in batches])
-    ax.set_ylabel("TEP8 vs TP8 (%)")
+    ax.set_ylabel("TEP8 vs TP8\noutput tokens/s (%)", fontsize=8)
     vals = [v["tep8_vs_tp8_pct"] for v in out]
     ax.set_ylim(min(vals) - 3, max(vals) + 3)
     ax.legend(fontsize=7, frameon=False, loc="lower right", ncol=2)
+    ax.text(0.01, 0.98, "512-token inputs; hatched: run ranges overlap", transform=ax.transAxes,
+            fontsize=6.5, va="top", color="#444444")
     save(fig, "p_layout", out)
 
 
@@ -399,7 +410,7 @@ def timeline():
     ax.set_xlim(0, 7.2)
     ax.set_xticks([])
     ax.spines["bottom"].set_visible(False)
-    ax.set_xlabel("one layer: compute, then one all-reduce", fontsize=8)
+    ax.set_xlabel("sketch, not data: one layer, then its all-reduce", fontsize=8)
     save(fig, "p_timeline")
 
 

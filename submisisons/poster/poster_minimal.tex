@@ -1,7 +1,7 @@
 % CS-471 poster, minimal variant of poster_draft.tex (same numbers), A0 portrait, in the style of the PARSA lab posters: a 3x3 grid, one figure per
 % block, at most two short phrases, a conclusion bar, thumbs for problems and fixes.
-% Compile with pdflatex (Overleaf). Figures: analysis/figures.py and analysis/poster_figures.py,
-% upload submisisons/figures/ next to this file as figures/.
+% Compile with pdflatex (Overleaf). Figures: analysis/poster_figures_colorblind.py (colourblind-safe palette),
+% upload submisisons/figures-colorblind/ next to this file as figures-colorblind/.
 \documentclass[25pt, a0paper, portrait, margin=0mm, innermargin=16mm,
                blockverticalspace=14mm, colspace=14mm, subcolspace=8mm]{tikzposter}
 \usepackage[utf8]{inputenc}
@@ -11,7 +11,7 @@
 \usepackage{graphicx}
 \usepackage{booktabs}
 \usepackage{fontawesome5}
-\graphicspath{{../figures/}{figures/}}
+\graphicspath{{../figures-colorblind/}{figures-colorblind/}}
 
 \definecolor{parsablue}{HTML}{2F5D8A}
 \definecolor{bad}{HTML}{C44E52}
@@ -69,10 +69,10 @@
 % ------------------------------------------------------------------ row 1: the question and the method
 \begin{columns}
 \column{0.333}
-\cell{MoE Serving Needs 8 GPUs}{
+\cell{MoE Serving on 8 GPUs}{
     \fig{14cm}{p_setup.pdf}
     \plain{320B parameters, 18B active per token}
-    \plain{305 GB of experts: more than three 94 GB GPUs}
+    \plain{304 GB of experts: more than three 94 GB GPUs}
     \question{Where does the step time go?}
     \plain{\textbf{H1}: prefill and decode hit different limits}
     \plain{\textbf{H2}: no single layout is best everywhere}
@@ -84,7 +84,7 @@
     \plain{Kernel timelines of all 8 GPUs}
     \plain{Roofline from the checkpoint's shapes}
     \plain{All-reduce model from \texttt{nccl-tests}}
-    \takeaway{Exclusive time split per step and GPU}
+    \takeaway{Each GPU's step split into four parts}
 }
 \column{0.333}
 \cell{Experiments}{
@@ -92,9 +92,9 @@
     {\large
     \begin{tabular}{@{}l l@{}}
         \toprule
-        \textbf{T1} & pass-size sweep, folded into T2-T4 \\
+        \textbf{T1} & prompt sizes 512-8192: now in T2-T4 \\
         \textbf{T2} & kernel traces of decode and prefill \\
-        \textbf{T3} & prefill 16-1024 tokens, co-location \\
+        \textbf{T3} & prefill 16-1024, prompts joining decode \\
         \textbf{T4} & batch 1-128 $\times$ input 512-32K \\
         \textbf{T5} & real prompts vs random tokens \\
         \textbf{T6} & all-reduce baseline from \texttt{nccl-tests} \\
@@ -104,7 +104,8 @@
     \end{tabular}}
     \vspace{8mm}
     \plain{TP8 and TEP8, on 2 nodes $\times$ 4 and 4 $\times$ 2 GPUs}
-    \plain{5 runs per grid point, FP8 kernels compiled at startup}
+    \plain{3-5 runs per point, kernel traces once}
+    \plain{FP8 kernels built at startup}
     {\color{bad}[pending: add Paul's jobs]}
     \takeaway{691 GPU-hours, 371 jobs, 26.7 kg eCO$_2$}
 }
@@ -115,24 +116,25 @@
 \column{0.333}
 \cell{Decode Inefficiency}{
     \fig{16.5cm}{p_roofline_narrow.pdf}
-    \bad{Decode experts at 1-13 FLOP/B, ridge at 637}
-    \bad{Real prompts: up to +10\%, their extra expert reads}
-    \takeaway{Decode is memory-bound}
+    \bad{Decode experts at 2-13 FLOP/B, ridge at 637}
+    \bad{All-reduce: 26-58\% of a decode step}
+    \bad{Real prompts: up to +10\%, more experts active}
+    \takeaway{Decode: memory-bound kernels + all-reduce}
 }
 \column{0.333}
 \cell{Prefill Inefficiency}{
     \fig{16.5cm}{p_prefill.pdf}
-    \bad{8192 tokens: all-reduce nearly matches compute}
-    \bad{512 tokens: GPUs wait up to half the pass}
-    \takeaway{Prefill is compute plus network}
+    \bad{8192 tokens: all-reduce 83\% of compute time}
+    \bad{512 tokens: GPU work under half the pass}
+    \takeaway{Long prefill: compute plus network}
 }
 \column{0.333}
 \cell{Launch Inefficiency}{
     \fig{16.5cm}{p_graphs.pdf}
-    \bad{Past 256 tokens: +66 ms of CPU kernel launches}
+    \bad{Past 256 tokens: $\sim$60 ms of CPU overhead}
     \good{Graphs to 1024 tokens: -44\% for 8\% of KV cache}
-    \bad{Prompt joining decode: 2.8-4.2$\times$ longer step}
-    \takeaway{Short prefill waits for the CPU}
+    \bad{Prompt joining decode: 2.8-14$\times$ longer step}
+    \takeaway{Prefill past 256 tokens waits for the CPU}
 }
 \end{columns}
 
@@ -142,14 +144,15 @@
 \cell{Topology Inefficiency}{
     \fig{16.5cm}{p_topology.pdf}
     \bad{8192 tokens on 4 half nodes: +301 ms all-reduce}
-    \bad{All-reduces 25\% slower in vLLM's process layout}
+    \bad{4$\times$2: 64 MiB all-reduce +23\% as vLLM starts it}
     \takeaway{Use few, full nodes}
 }
 \column{0.333}
 \cell{Layout Inefficiency}{
     \fig{16.5cm}{p_layout.pdf}
-    \bad{TEP8 waits for the GPU with most active experts}
-    \bad{TEP8 7-9\% behind also with 1024 output tokens}
+    \bad{Decode: TEP8 waits for GPU with most experts}
+    \bad{Output 1024: TEP8 still 7-9\% behind at batch $\le$8}
+    \bad{Expert balancing: TEP8 decode +1-2\%}
     \good{TEP8: 1-3\% shorter TTFT for long single prompts}
     \takeaway{TP8 leads at small batches}
 }
@@ -158,14 +161,14 @@
     \vspace{6mm}
     \good{As few nodes as possible, all GPUs of each}
     \good{TP8 at small batches}
-    \good{CUDA graphs past the prefill sizes served}
-    \good{vLLM: graphs for mixed prefill and decode steps}
-    \good{vLLM: TEP8's expert kernels under TP8}
-    \good{Calibrate all-reduce models with the server's processes}
+    \good{CUDA graphs up to 1024 tokens}
+    \good{Calibrate all-reduces as vLLM starts them}
+    \plain{Open: steps with a prompt +27-31 ms over decode}
+    \plain{Open: TP8 experts 2$\times$ slower at 8192 tokens}
     \vspace{6mm}
-    {\Large\color{parsablue}\textbf{H1} holds: each phase hits its own limit\par
+    {\Large\color{parsablue}\textbf{H1} in part: kernels differ, network shared\par
      \textbf{H2} holds narrowly: each layout wins a phase\par}
-    \takeaway{The serving software decides where the time goes}
+    \takeaway{Topology matters far more than layout}
 }
 \end{columns}
 
