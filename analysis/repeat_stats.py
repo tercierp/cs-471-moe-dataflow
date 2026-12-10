@@ -1,5 +1,5 @@
 """Medians and ranges over repeated runs for the draft's numbers that no figure covers:
-T6's expert load balancing (EPLB), 1024 output tokens against 128 (T4), T7's
+T7's expert load balancing (EPLB), 1024 output tokens against 128 (T4), T8's
 all-reduce settings, and the compute and bandwidth ceilings of the roofline.
 
     python3 analysis/repeat_stats.py
@@ -12,12 +12,12 @@ ID (analysis/run_filter.py).
     EPLB         median decode step (random tokens) at each T5 point: TP8 and TEP8 from the T5
                  jobs (<job>-<layout>-2x4, sweep t5), and TEP8 with EPLB (-eplb) and with 16
                  replicated experts (-eplb16).
-    T7 server    all-reduce transfer per 8192-token pass of TP8 on 4x2 (trace_summary.csv), per
+    T8 server    all-reduce transfer per 8192-token pass of TP8 on 4x2 (trace_summary.csv), per
                  NCCL setting: default (-t7-torchprof), Ring, Tree, 8 channels.
                  The mean per all-reduce is the pass over its 90 all-reduces of 64 MiB (the
                  91st, of the embedding, is small). The draft's per-all-reduce times are
                  medians over the kernels in the raw traces, so they differ slightly.
-    T7 probes    64 MiB all-reduce in nccl-tests (results/nccl/<job>-4x2-t7/) per condition,
+    T8 probes    64 MiB all-reduce in nccl-tests (results/nccl/first-runs/<job>-4x2-t7/) per condition,
                  and in the PyTorch probe (<job>-<NxG>-interleave.jsonl) per pattern. Only runs
                  whose env.txt shows no other GPU job on their nodes count. The
                  nccl-tests runs with a CPU sampler on every node (cores.txt) are shown apart.
@@ -36,8 +36,8 @@ from aggregate_runs import STALL_MS, full_batch_decode_ms
 from run_filter import first_runs, measured
 
 REPO = Path(__file__).resolve().parents[1]
-SWEEPS = REPO / "results/sweeps"
-NCCL = REPO / "results/nccl"
+SWEEPS = REPO / "results/sweeps/first-runs"
+NCCL = REPO / "results/nccl/first-runs"
 GEMM = REPO / "results/gemm"
 
 T5_POINTS = [(1, 512), (8, 512), (32, 4096), (128, 512), (8, 32768)]
@@ -60,7 +60,7 @@ def alone(env, job):
     """True if every node-sharing check in env.txt lists no other job with GPUs, None if it
     has none. Jobs without GPUs (gpus=N/A) are allowed: a 4x2 job takes half of each node,
     and from 5116500 on another user's CPU-only job shared kh033 with every 4x2 job. The
-    runs it shared fall within the ranges of the runs alone of the same setting (T7 server
+    runs it shared fall within the ranges of the runs alone of the same setting (T8 server
     traces, 4x2 baselines), so they count; the report says so."""
     checked, inside = False, False
     for line in env.read_text(errors="replace").splitlines():
@@ -83,7 +83,7 @@ def summary_rows(run):
 
 
 def eplb():
-    print("T6 EPLB: median decode step, random tokens, 2x4")
+    print("T7 EPLB: median decode step, random tokens, 2x4")
     groups = defaultdict(list)  # name -> run folders
     for layout in ["TP8", "TEP8"]:
         groups[f"{layout}, no EPLB (T5)"] = first_runs(
@@ -138,10 +138,10 @@ def o1024():
 
 
 def t7_server():
-    print("T7 server: TP8 4x2, all-reduce transfer of an 8192-token pass (traces)")
+    print("T8 server: TP8 4x2, all-reduce transfer of an 8192-token pass (traces)")
     runs = defaultdict(list)
     for summary in sorted(SWEEPS.glob("*-TP8-4x2*-torchprof/trace_summary.csv")):
-        # T7 jobs only (-t7): a T2 trace of the same configuration would be a fourth default run.
+        # T8 jobs only (-t7): a T2 trace of the same configuration would be a fourth default run.
         if "-t7" not in summary.parent.name or not measured(summary.parent, "trace"):
             continue
         name = summary.parent.name
@@ -197,9 +197,9 @@ def nccl_time_ms(path):
 
 
 def t7_probes():
-    print("T7 probes: one 64 MiB all-reduce over 8 GPUs, no other GPU job on their nodes")
+    print("T8 probes: one 64 MiB all-reduce over 8 GPUs, no other GPU job on their nodes")
     # The CPU-load runs (they write cores.txt) ran a CPU sampler on every node during all
-    # conditions: shown apart, so they do not join the T7 runs the draft cites.
+    # conditions: shown apart, so they do not join the T8 runs the draft cites.
     conditions, sampled, skipped = defaultdict(dict), defaultdict(dict), []
     for run in sorted(NCCL.glob("*-4x2-t7")):
         job = run.name.split("-")[0]

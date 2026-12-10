@@ -58,10 +58,10 @@
 \newcommand{\cell}[2]{\block{#1}{\begin{minipage}[t][\bodyheight][t]{\linewidth}#2\end{minipage}}}
 \newcommand{\question}[1]{\par\vspace{4mm}{\centering\Large\color{bad}#1\par}}
 
-\title{\fontsize{110}{120}\selectfont\bfseries Where the Time Goes}
+\title{\fontsize{110}{120}\selectfont\bfseries Where'd All The Time Go?}
 \author{\fontsize{58}{66}\selectfont\bfseries Serving a 320B-Parameter Mixture-of-Experts Model on 8 H100 GPUs\\[14mm]
     \fontsize{40}{48}\selectfont\mdseries\color{black} Paul Tercier, \quad Saransh Chopra, \quad Simon Schranz}
-\institute{\fontsize{30}{36}\selectfont\color{black!70} CS-471, EPFL \quad\textbullet\quad GLM-5.3-Flash on vLLM \quad\textbullet\quad SCITAS Kuma cluster}
+\institute{\fontsize{30}{36}\selectfont\color{black!70} CS-471, EPFL. \quad \quad GLM-5.3-Flash on vLLM. \quad \quad SCITAS Kuma cluster.}
 
 \begin{document}
 \maketitle[width=0.94\paperwidth, titletoblockverticalspace=24mm]
@@ -72,7 +72,7 @@
 \cell{MoE Serving Needs 8 GPUs}{
     \fig{14cm}{p_setup.pdf}
     \plain{320B parameters, 18B active per token}
-    \plain{305 GB of experts: too large for one 94 GB GPU}
+    \plain{305 GB of experts: more than three 94 GB GPUs}
     \question{Where does the step time go?}
     \plain{\textbf{H1}: prefill and decode hit different limits}
     \plain{\textbf{H2}: no single layout is best everywhere}
@@ -92,12 +92,14 @@
     {\large
     \begin{tabular}{@{}l l@{}}
         \toprule
+        \textbf{T1} & pass-size sweep, folded into T2-T4 \\
         \textbf{T2} & kernel traces of decode and prefill \\
         \textbf{T3} & prefill 16-1024 tokens, co-location \\
         \textbf{T4} & batch 1-128 $\times$ input 512-32K \\
         \textbf{T5} & real prompts vs random tokens \\
-        \textbf{T6} & CUDA graphs, expert balancing \\
-        \textbf{T7} & 4-node all-reduce: NCCL, CPU, processes \\
+        \textbf{T6} & all-reduce baseline from \texttt{nccl-tests} \\
+        \textbf{T7} & CUDA graphs, expert balancing \\
+        \textbf{T8} & 4-node all-reduce: NCCL, CPU, processes \\
         \bottomrule
     \end{tabular}}
     \vspace{8mm}
@@ -113,7 +115,7 @@
 \column{0.333}
 \cell{Decode Inefficiency}{
     \fig{16.5cm}{p_roofline_narrow.pdf}
-    \bad{Decode at 1-13 FLOP/B, far below the ridge (637)}
+    \bad{Decode experts at 1-13 FLOP/B, ridge at 637}
     \bad{Real prompts: up to +10\%, their extra expert reads}
     \takeaway{Decode is memory-bound}
 }
@@ -139,7 +141,7 @@
 \column{0.333}
 \cell{Topology Inefficiency}{
     \fig{16.5cm}{p_topology.pdf}
-    \bad{4 half nodes: +301 ms, all of it all-reduce}
+    \bad{8192 tokens on 4 half nodes: +301 ms all-reduce}
     \bad{All-reduces 25\% slower in vLLM's process layout}
     \takeaway{Use few, full nodes}
 }
@@ -161,8 +163,8 @@
     \good{vLLM: TEP8's expert kernels under TP8}
     \good{Calibrate all-reduce models with the server's processes}
     \vspace{6mm}
-    {\Large\color{parsablue}\textbf{H1} holds: decode memory-bound, prefill toward compute\par
-     \textbf{H2} holds narrowly: topology beats layout\par}
+    {\Large\color{parsablue}\textbf{H1} holds: each phase hits its own limit\par
+     \textbf{H2} holds narrowly: each layout wins a phase\par}
     \takeaway{The serving software decides where the time goes}
 }
 \end{columns}

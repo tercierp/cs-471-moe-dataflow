@@ -1,4 +1,4 @@
-"""Turn the nccl-tests tables in results/nccl/<job>-<N>x<G>/ into CSVs.
+"""Turn the nccl-tests tables in results/nccl/first-runs/<job>-<N>x<G>/ into CSVs.
 
     python analysis/parse_nccl.py
 
@@ -22,7 +22,7 @@ import statistics
 from collections import defaultdict
 from pathlib import Path
 
-NCCL_DIR = Path(__file__).resolve().parents[1] / "results/nccl"
+NCCL_DIR = Path(__file__).resolve().parents[1] / "results/nccl/first-runs"
 JOB_DIR = re.compile(r"(\d+)-(\d+)x(\d+)$")
 RESULT_FILE = re.compile(r"(all_reduce|all_gather|reduce_scatter|sendrecv)-(\w+)\.txt$")
 RANK = re.compile(r"#\s+Rank\s+\d+ .*? on\s+(\S+) device\s+\d+")

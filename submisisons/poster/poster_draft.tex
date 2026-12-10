@@ -99,12 +99,14 @@
 
 \block{Experiments}{
     \begin{tabular}{@{}lp{0.78\linewidth}@{}}
+        \textbf{T1} & pass-size sweep, folded into T2-T4 \\
         \textbf{T2} & kernel traces: decode batch 1-128, prefill 512 and 8192 tokens \\
         \textbf{T3} & prefill 16-1024 tokens. A prompt joining a decode batch \\
         \textbf{T4} & batch 1-128 $\times$ input 512-32K, 5 runs per point; 1024 output at 512 \\
         \textbf{T5} & real prompts (SPEED-Bench) vs random tokens, same server \\
-        \textbf{T6} & fixes: CUDA graphs to 1024 tokens, expert load balancing \\
-        \textbf{T7} & 4-node all-reduce: NCCL settings, CPU load, process layout \\
+        \textbf{T6} & all-reduce baseline from \texttt{nccl-tests} \\
+        \textbf{T7} & fixes: CUDA graphs to 1024 tokens, expert load balancing \\
+        \textbf{T8} & 4-node all-reduce: NCCL settings, CPU load, process layout \\
     \end{tabular}
 
     \vspace{4mm}
@@ -172,7 +174,7 @@
     \textbf{How vLLM starts its GPU workers reproduces the gap}: one process per node spawns one per GPU.
     Launched that way, an isolated 64\,MiB all-reduce takes 5.4-5.6\,ms, as in the server; with one
     process per GPU, as in \texttt{nccl-tests}, 4.4-4.6\,ms. NCCL settings, alternating with compute,
-    memory pressure and CPU load do not explain it (T7).
+    memory pressure and CPU load do not explain it (T8).
 }
 
 \block{Real prompts cost about their extra expert reads}{

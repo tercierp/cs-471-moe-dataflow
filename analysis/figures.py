@@ -11,7 +11,7 @@ text can quote them and a reviewer can check them.
                 benchmarks/gemm_peak.py, B from benchmarks/hbm_peak.py), with their
                 FLOPs and bytes from analysis/roofline.py.
     t4          the T4 grid (output 128): TPOT, TTFT and output throughput per batch and
-                input length, TP8 vs TEP8 per topology (results/sweeps/aggregate.csv,
+                input length, TP8 vs TEP8 per topology (results/sweeps/first-runs/aggregate.csv,
                 from analysis/aggregate_runs.py).
     t4_winner   TEP8 / TP8 output throughput per grid point and topology.
     t3          standalone prefill step time over 16-1024 tokens (CUDA graphs end at 256),
@@ -36,7 +36,7 @@ from run_filter import first_runs, measured  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 OUT = REPO / "submisisons/figures"
-SWEEPS = REPO / "results/sweeps"
+SWEEPS = REPO / "results/sweeps/first-runs"
 
 # One colour per quantity, the same in every figure.
 COLORS = {

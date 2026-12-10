@@ -1,6 +1,6 @@
 """Combine repeated runs of each sweep point into one result per configuration.
 
-    python analysis/aggregate_runs.py [sweeps_dir]     # default results/sweeps
+    python analysis/aggregate_runs.py [sweeps_dir]     # default results/sweeps/first-runs
 
 Writes to the sweeps directory:
     aggregate.csv     per configuration, point and metric: runs, centre, min, max
@@ -199,7 +199,7 @@ def write(rows, path):
 
 
 def main():
-    sweeps_dir = Path(sys.argv[1]) if len(sys.argv) > 1 else REPO / "results/sweeps"
+    sweeps_dir = Path(sys.argv[1]) if len(sys.argv) > 1 else REPO / "results/sweeps/first-runs"
     values, failed, kv_skipped, excluded, unknown, stalled, other, planned = collect(sweeps_dir)
     values = {key: dict(sorted(runs.items(), key=lambda kv: int(kv[0]))[:RUNS_PER_POINT])
               for key, runs in values.items()}

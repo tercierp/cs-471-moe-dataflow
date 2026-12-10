@@ -27,7 +27,7 @@ from run_filter import first_runs, measured  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 OUT = REPO / "submisisons/figures"
-SWEEPS = REPO / "results/sweeps"
+SWEEPS = REPO / "results/sweeps/first-runs"
 BLUE, ORANGE, RED, PINK, GREEN, GREY = "#4C72B0", "#DD8452", "#C44E52", "#F2A6A8", "#55A868", "#AAAAAA"
 
 

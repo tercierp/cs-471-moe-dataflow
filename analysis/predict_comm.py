@@ -1,13 +1,13 @@
 """Predict the communication time of one forward pass, per layout and topology.
 
-    python analysis/parse_nccl.py      # first: builds results/nccl/nccl_tidy.csv
+    python analysis/parse_nccl.py      # first: builds results/nccl/first-runs/nccl_tidy.csv
     python analysis/predict_comm.py
 
 Writes to results/predictions/:
     comm_per_pass.csv        t_intra and t_inter of Eq. 1, per layout, topology,
                              nccl-tests job and pass size
     predicted_vs_measured.csv  the same model against the engine steps of every
-                             sweep in results/sweeps/
+                             sweep in results/sweeps/first-runs/
 
 The model: every collective runs one after the other, each taking as long as
 nccl-tests measured for that message size (log-log interpolation of the table).
@@ -40,7 +40,7 @@ from collections import defaultdict
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-TIDY = REPO / "results/nccl/nccl_tidy.csv"
+TIDY = REPO / "results/nccl/first-runs/nccl_tidy.csv"
 OUT = REPO / "results/predictions"
 
 # GLM-5.3-Flash config.json (revision in scratch.lock).
@@ -139,7 +139,7 @@ def predict(tables, jobs, layout, topology, job, tokens):
 def predicted_vs_measured(tables, jobs):
     """Median engine step per pass size in each sweep, against the predicted communication."""
     rows = []
-    for sweep in sorted(p for p in (REPO / "results/sweeps").iterdir() if p.is_dir()):
+    for sweep in sorted(p for p in (REPO / "results/sweeps/first-runs").iterdir() if p.is_dir()):
         name = re.match(r"(\d+)-(\w+)-(\d+x\d+)$", sweep.name)
         if not name or name.group(2) not in LAYOUTS:
             continue

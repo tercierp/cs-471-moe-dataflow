@@ -56,7 +56,7 @@ E=--exclude=kh026     # every run on kh026 was about twice as slow at large pref
 # ports 29500 and 8000, and a probe must not share nodes with our own serve jobs.
 Q4="--nodes=4 --gres=gpu:2 --job-name=moe-4x2 --dependency=singleton"
 
-# Ceilings and communication baseline (results/gemm/, results/nccl/)
+# Ceilings and the T6 communication baseline (results/gemm/, results/nccl/)
 sbatch $E slurm/gemm_peak.sbatch
 sbatch $E slurm/comm_baseline.sbatch                                   # 2x4
 sbatch $E $Q4 --ntasks-per-node=2 slurm/comm_baseline.sbatch           # 4x2
@@ -68,36 +68,38 @@ SWEEP=t4 sbatch $E slurm/serve.sbatch TEP8                         # T4 grid, 5 
 SWEEP=o1024 sbatch $E slurm/serve.sbatch TP8                       # T4 with 1024 output tokens
 SWEEP=t5 sbatch $E slurm/serve.sbatch TP8                          # T5 real prompts vs random
 SWEEP=ttft sbatch $E slurm/serve.sbatch TP8                        # T5 TTFT order, ms-stamped vLLM log
-CG_MAX=1024 [CG_MODE=FULL] SWEEP=t3 sbatch $E slurm/serve.sbatch TP8          # T6 CUDA graphs
-EPLB=1 [EPLB_REDUNDANT=16] SWEEP=t5 sbatch $E slurm/serve.sbatch TEP8         # T6 expert load balancing
+CG_MAX=1024 [CG_MODE=FULL] SWEEP=t3 sbatch $E slurm/serve.sbatch TP8          # T7 CUDA graphs
+EPLB=1 [EPLB_REDUNDANT=16] SWEEP=t5 sbatch $E slurm/serve.sbatch TEP8         # T7 expert load balancing
+# T8 traces (the T7=1 switch and the -t7 folder suffix predate the renumbering)
 T7=1 TORCH_PROFILE=1 [NCCL_ALGO=Ring|allreduce:tree] [NCCL_MIN_NCHANNELS=8] SWEEP=trace sbatch $E $Q4 slurm/serve.sbatch TP8
-CPU_LOG=1 SWEEP=trace sbatch $E $Q4 slurm/serve.sbatch TP8         # T7 CPU load per core
+CPU_LOG=1 SWEEP=trace sbatch $E $Q4 slurm/serve.sbatch TP8         # T8 CPU load per core
 ROUTER_LOG=1 SWEEP=smoke sbatch $E slurm/serve.sbatch TP8          # expert routing: eager, timings invalid
 # Every job builds all DeepGEMM kernels at startup (VLLM_DEEP_GEMM_WARMUP=full, the
 # default in serve.sbatch): otherwise the first step of a new size can stall about 10 s
 # while one compiles (report, Limitations). The analysis counts only these runs.
 
-# T7 probes outside the server (results/nccl/)
+# T8 probes outside the server (results/nccl/)
 sbatch $E --job-name=moe-4x2 --dependency=singleton slurm/ar_probe.sbatch     # nccl-tests on 4x2: NCCL settings, busy CPU loops
 sbatch $E slurm/ar_interleave.sbatch                                          # PyTorch all-reduce after GEMM / idle, 2x4
 sbatch $E $Q4 --ntasks-per-node=2 slurm/ar_interleave.sbatch                  # the same on 4x2
 LAUNCH_TEST=1 sbatch $E slurm/ar_interleave.sbatch                            # one process per GPU vs spawned (as vLLM), 2x4
 LAUNCH_TEST=1 sbatch $E $Q4 --ntasks-per-node=2 slurm/ar_interleave.sbatch    # the same on 4x2
 
-# Analysis
-python3 analysis/parse_nccl.py && python3 analysis/predict_comm.py  # all-reduce model: results/nccl/, results/predictions/
+# Analysis: reads the runs in results/sweeps/first-runs/ and results/nccl/first-runs/ (the report's
+# data); jobs write to results/sweeps/ and results/nccl/, so move a new run there to include it.
+python3 analysis/parse_nccl.py && python3 analysis/predict_comm.py  # all-reduce model: results/nccl/first-runs/, results/predictions/
 python3 analysis/roofline.py                                     # results/roofline/families.csv; on Kuma (reads the checkpoint)
-python3 analysis/aggregate_runs.py                               # T4 grid: results/sweeps/aggregate.csv, comparisons.csv
+python3 analysis/aggregate_runs.py                               # T4 grid: results/sweeps/first-runs/aggregate.csv, comparisons.csv
 #   (exits 1 while it reports job 5116470's stalled point, left out and rerun in a sixth job)
-python3 analysis/repeat_stats.py                                 # EPLB, 1024 output, T7, ceilings, stall check
+python3 analysis/repeat_stats.py                                 # EPLB, 1024 output, T8, ceilings, stall check
 python3 analysis/figures.py                                      # report figures: submisisons/figures/; on Kuma (the roofline reads the checkpoint)
 python3 analysis/poster_figures.py                               # poster-only figures (p_*)
 python3 analysis/routing_sim.py                                  # TEP8 imbalance under random routing
-python3 analysis/stalls.py results/sweeps/<run>                  # engine stalls and first sizes in one run
-python3 analysis/ttft_order.py results/sweeps/<run>-ttft         # where real prompts gain TTFT
-python3 analysis/cpu_load.py results/sweeps/<run>-cpulog --window i8192
-python3 analysis/trace_breakdown.py results/sweeps/<run>-torchprof   # kernel time per family, on Kuma
-python3 analysis/router_stats.py results/sweeps/<run>-router     # experts per pass, on Kuma
+python3 analysis/stalls.py results/sweeps/first-runs/<run>       # engine stalls and first sizes in one run
+python3 analysis/ttft_order.py results/sweeps/first-runs/<run>-ttft   # where real prompts gain TTFT
+python3 analysis/cpu_load.py results/sweeps/first-runs/<run>-cpulog --window i8192
+python3 analysis/trace_breakdown.py results/sweeps/first-runs/<run>-torchprof   # kernel time per family, on Kuma
+python3 analysis/router_stats.py results/sweeps/first-runs/<run>-router   # experts per pass, on Kuma
 ```
 
 Baseline and sweep jobs write `env.txt` to their result directory: the nodes,
@@ -118,7 +120,7 @@ which need no counters.
 | `benchmarks/` | `sweep.py` (sweep against a running server), `hbm_peak.py` and `gemm_peak.py` (ceilings), `ar_interleave.py` (PyTorch all-reduce probe), `real_prompts.py`, `cpu_sample.py` |
 | `profiling/` | `router_log/`: vLLM plugin that records expert routing |
 | `analysis/` | Feasibility, NCCL parsing and communication model, run selection, statistics, traces, roofline, figures |
-| `results/` | Outputs and summaries (`nccl/`, `sweeps/`, `predictions/`, `roofline/`, `gemm/`, `excluded/`); traces and router logs stay on scratch |
+| `results/` | Outputs and summaries (`nccl/`, `sweeps/`, `predictions/`, `roofline/`, `gemm/`, `excluded/`); `nccl/` and `sweeps/` split into `first-runs/` (the report's data) and `validation-runs/`; traces and router logs stay on scratch |
 | `logs/` | SLURM job output (not tracked) |
 
 Weights and the container image live under `/scratch/$USER/moe-dataflow`,
