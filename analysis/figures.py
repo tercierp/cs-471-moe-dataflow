@@ -43,6 +43,8 @@ SWEEPS = REPO / "results/sweeps/first-runs"
 COLORS = {
     "moe": "#4C72B0", "gemm": "#55A868", "attention": "#8172B2", "hyper_connection": "#CCB974",
     "gemm_dense_mla_out": "#55A868", "gemm_kda_shared": "#937860",
+    "gemm_dense_mlp": "#55A868", "gemm_mla": "#8172B2", "gemm_output": "#C44E52", "gemm_kda": "#937860",
+    "gemm_shared": "#DA8BC3",
     "quant_norm_act": "#64B5CD", "other": "#AAAAAA",
     "nccl_transfer": "#C44E52", "nccl_wait": "#F2A6A8", "idle": "#FFFFFF",
     "TP8": "#4C72B0", "TEP8": "#DD8452", "2x4": "#4C72B0", "4x2": "#DD8452",
@@ -50,6 +52,8 @@ COLORS = {
 LABELS = {
     "moe": "Routed experts", "gemm": "Other GEMMs", "attention": "Attention (KDA, MLA)",
     "gemm_dense_mla_out": "Dense MLP, MLA, output GEMMs", "gemm_kda_shared": "KDA, shared-expert GEMMs",
+    "gemm_dense_mlp": "Dense MLP GEMMs", "gemm_mla": "MLA GEMMs (with indexer)", "gemm_output": "Output layer",
+    "gemm_kda": "KDA GEMMs", "gemm_shared": "Shared expert, router",
     "hyper_connection": "Hyper-connections", "quant_norm_act": "Quant., norms, act.", "other": "Other kernels",
     "nccl_transfer": "All-reduce transfer", "nccl_wait": "All-reduce waiting", "idle": "GPU idle",
 }
@@ -172,8 +176,14 @@ def roofline():
     # attention kernels, not to its projections, so it is left out of the KDA group. The other
     # GEMMs split by the block they run in (trace_breakdown.py): the groups that pass the ridge
     # in long prefill, and the rest.
+    # In long prefill: past the ridge, and not. With trace_breakdown.py's per-block columns
+    # (c_gemm_dense_mlp, ...) in the TP8 2x4 traces, each block gets its own point instead.
     gemm_groups = {"gemm_dense_mla_out": ("dense_mlp", "mla", "mla_indexer", "lm_head"),
                    "gemm_kda_shared": ("kda", "shared_expert", "router")}
+    tp8 = runs.get(("TP8", "2x4"), {})
+    if tp8 and all("c_gemm_dense_mlp" in r for r in tp8.values()):
+        gemm_groups = {"gemm_dense_mlp": ("dense_mlp",), "gemm_mla": ("mla", "mla_indexer"),
+                       "gemm_output": ("lm_head",), "gemm_kda": ("kda",), "gemm_shared": ("shared_expert", "router")}
     # (phase, tokens in the pass, requests): a decode step of batch b passes b tokens.
     shapes = {p: ("decode", b, b) if o > 1 else ("prefill", i, 1) for p in POINTS for b, i, o in [shape(p)]}
     rows = []
@@ -219,12 +229,10 @@ def roofline():
     ax.set_xlabel("Arithmetic intensity (FLOP/byte)")
     ax.set_ylabel("Achieved TFLOP/s per GPU")
     from matplotlib.lines import Line2D
-    legend = [Line2D([], [], marker="o", linestyle="", color=COLORS["moe"], label="Routed experts"),
-              Line2D([], [], marker="o", linestyle="", color=COLORS["gemm_dense_mla_out"],
-                     label=LABELS["gemm_dense_mla_out"]),
-              Line2D([], [], marker="o", linestyle="", color=COLORS["gemm_kda_shared"], label=LABELS["gemm_kda_shared"]),
-              Line2D([], [], marker="o", linestyle="", markerfacecolor="white", markeredgecolor="black",
-                     label="black edge: TEP8 experts")]
+    legend = [Line2D([], [], marker="o", linestyle="", color=COLORS[g], label=LABELS[g] if g != "moe" else "Routed experts")
+              for g in ["moe", *gemm_groups]]
+    legend.append(Line2D([], [], marker="o", linestyle="", markerfacecolor="white", markeredgecolor="black",
+                         label="black edge: TEP8 experts"))
     legend += [Line2D([], [], marker=m, linestyle="", color="gray", label=POINTS[k].replace("\n", " "))
                for k, m in markers.items()]
     ax.legend(handles=legend, fontsize=6, frameon=False, loc="upper left")

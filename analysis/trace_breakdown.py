@@ -17,11 +17,13 @@ Per step and rank (milliseconds):
     idle       gpu_span - busy: no kernel running (launch gaps, exposed CPU)
 GEMM time is split by the block its kernel runs in, counted in all-reduces (91 per step:
 the embedding's, then 2 per layer, after attention and after the MLP; the output layer
-follows the last). c_gemm_dense_mla_out: MLA layers' attention projections and indexer,
-the dense MLP layers and the output layer, the GEMMs that pass the roofline's ridge in
-long prefill. c_gemm_kda_shared: KDA layers' projections and the MoE layers' shared
-expert and router. c_gemm_unplaced: GEMMs before the first all-reduce or in a step without
-91 (should be ~0). c_gemm is their sum. Layer types come from the checkpoint's config and
+follows the last): c_gemm_dense_mlp (MLP blocks of the dense layers), c_gemm_mla (attention
+blocks of the MLA layers: projections and indexer, which run in the same block),
+c_gemm_output (after the last all-reduce), c_gemm_kda (attention blocks of the KDA layers),
+c_gemm_shared (MLP blocks of the MoE layers: shared expert and router), c_gemm_unplaced
+(before the first all-reduce, or in a step without 91; should be ~0). Also the two groups of
+the roofline figure: c_gemm_dense_mla_out (dense MLP + MLA + output, the GEMMs that pass the
+ridge in long prefill) and c_gemm_kda_shared (KDA + shared). c_gemm is the sum of all. Layer types come from the checkpoint's config and
 weight index (layer_kinds).
 Across ranks, per step: nccl_transfer sums, over the step's all-reduces, the shortest
 duration any rank saw for each (the transfer itself); nccl - nccl_transfer on a rank
@@ -67,9 +69,10 @@ FAMILIES = [  # first match wins; patterns on the lower-case kernel name
 
 # Which family an instant counts towards when kernels of several families overlap: the
 # original order of FAMILIES, before the name rules above were added.
-PRIORITY = ["nccl", "moe", "hyper_connection", "quant_norm_act", "attention",
-            "gemm_dense_mla_out", "gemm_kda_shared", "gemm_unplaced", "other"]
-GEMM_GROUPS = ("gemm_dense_mla_out", "gemm_kda_shared", "gemm_unplaced")
+GEMM_GROUPS = ("gemm_dense_mlp", "gemm_mla", "gemm_output", "gemm_kda", "gemm_shared", "gemm_unplaced")
+PRIORITY = ["nccl", "moe", "hyper_connection", "quant_norm_act", "attention", *GEMM_GROUPS, "other"]
+COARSE = {"gemm_dense_mla_out": ("gemm_dense_mlp", "gemm_mla", "gemm_output"),
+          "gemm_kda_shared": ("gemm_kda", "gemm_shared")}
 
 
 def layer_kinds():
@@ -108,10 +111,13 @@ def place_gemms(kernels, layers):
             if n_ar != 2 * n_layers + 1 or seen == 0:
                 f = "gemm_unplaced"
             elif seen == 2 * n_layers + 1:
-                f = "gemm_dense_mla_out"  # the output layer
+                f = "gemm_output"
             else:
                 layer, mlp = divmod(seen - 1, 2)
-                f = "gemm_dense_mla_out" if (layer in dense if mlp else layer in mla) else "gemm_kda_shared"
+                if mlp:
+                    f = "gemm_dense_mlp" if layer in dense else "gemm_shared"
+                else:
+                    f = "gemm_mla" if layer in mla else "gemm_kda"
         out.append((a, b, f))
     return out
 
@@ -197,6 +203,8 @@ def steps_of(trace_file, layers):
         for fam, t in exclusive_by_family(comp).items():
             row[f"c_{fam}"] = t
         row["c_gemm"] = sum(row.get(f"c_{g}", 0.0) for g in GEMM_GROUPS)
+        for coarse, fine in COARSE.items():
+            row[f"c_{coarse}"] = sum(row.get(f"c_{g}", 0.0) for g in fine)
         rows.append({key: round(v / 1e3, 4) if isinstance(v, float) else v for key, v in row.items()})
         rows[-1]["_nccl_durs"] = [d / 1e3 for d in row["_nccl_durs"]]
         rows[-1]["_nccl_names"] = row["_nccl_names"]

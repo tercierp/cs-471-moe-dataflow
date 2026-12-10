@@ -166,7 +166,13 @@ def roofline_narrow():
     from matplotlib.lines import Line2D
     p, b = 1.453e15, 2.282e12
     rows = list(csv.DictReader((OUT / "roofline.csv").open()))
-    colors = {"moe": BLUE, "gemm_dense_mla_out": GREEN, "gemm_kda_shared": "#666666"}
+    # Two GEMM groups, or one per block once trace_breakdown.py's per-block columns are in.
+    colors = {"moe": BLUE, "gemm_dense_mla_out": GREEN, "gemm_kda_shared": "#666666",
+              "gemm_dense_mlp": GREEN, "gemm_mla": "#8172B2", "gemm_output": "#C44E52", "gemm_kda": "#666666",
+              "gemm_shared": "#DA8BC3"}
+    labels = {"moe": "Routed experts", "gemm_dense_mla_out": "Dense MLP, MLA, output",
+              "gemm_kda_shared": "KDA, shared expert", "gemm_dense_mlp": "Dense MLP", "gemm_mla": "MLA (with indexer)",
+              "gemm_output": "Output layer", "gemm_kda": "KDA", "gemm_shared": "Shared expert, router"}
     names = {"b1_i512_o128": "decode, batch 1", "b8_i512_o128": "decode, batch 8",
              "b32_i512_o128": "decode, batch 32", "b128_i512_o128": "decode, batch 128",
              "b1_i512_o1": "prefill 512", "b1_i8192_o1": "prefill 8192"}
@@ -191,13 +197,13 @@ def roofline_narrow():
     ax.set_ylim(0.7, 5000)
     ax.set_xlabel("Arithmetic intensity (FLOP/byte)")
     ax.set_ylabel("TFLOP/s per GPU")
-    legend = [Line2D([], [], marker="o", linestyle="", color=BLUE, label="Routed experts"),
-              Line2D([], [], marker="o", linestyle="", color=GREEN, label="Dense MLP, MLA, output"),
-              Line2D([], [], marker="o", linestyle="", color="#666666", label="KDA, shared expert")]
-    legend += [Line2D([], [], marker=m, linestyle="", color="gray", label=names[k]) for k, m in markers.items()]
+    groups = list(dict.fromkeys(r["family"] for r in rows))
+    legend = [Line2D([], [], marker="o", linestyle="", color=colors[g], label=labels[g]) for g in groups]
+    legend += [Line2D([], [], marker=m, linestyle="", markerfacecolor="white", markeredgecolor="#444444",
+                      label=names[k]) for k, m in markers.items()]
     legend.append(Line2D([], [], marker="o", linestyle="", color="white", markeredgecolor="black",
                          label="black edge: TEP8 experts"))
-    ax.legend(handles=legend, fontsize=5.5, frameon=False, loc="lower right", ncol=2)
+    ax.legend(handles=legend, fontsize=6, frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.22), ncol=3)
     save(fig, "p_roofline_narrow")
 
 

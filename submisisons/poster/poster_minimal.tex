@@ -126,6 +126,7 @@
 \cell{Kernel Inefficiency}{
     \fig{16.5cm}{p_roofline_narrow.pdf}
     \bad{Decode experts at 2-13 FLOP/B, ridge at 637}
+    \plain{8192 tokens: dense, MLA, output past the ridge}
     \bad{8192-token prefill: experts at 341 FLOP/B}
     \bad{Real prompts: up to +10\%, more experts active}
     \takeaway{Phases differ in their kernels}
