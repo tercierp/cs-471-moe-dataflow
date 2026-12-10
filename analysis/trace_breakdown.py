@@ -15,6 +15,13 @@ Per step and rank (milliseconds):
                compute first, so a moment counts once even if two kernels overlap)
     overlap    nccl + compute - busy (Section "Accounting for overlap")
     idle       gpu_span - busy: no kernel running (launch gaps, exposed CPU)
+GEMM time is split by the block its kernel runs in, counted in all-reduces (91 per step:
+the embedding's, then 2 per layer, after attention and after the MLP; the output layer
+follows the last). c_gemm_dense_mla_out: MLA layers' attention projections and indexer,
+the dense MLP layers and the output layer, the GEMMs that pass the roofline's ridge in
+long prefill. c_gemm_kda_shared: KDA layers' projections and the MoE layers' shared
+expert and router. c_gemm_unplaced: GEMMs before the first all-reduce or in a step without
+91 (should be ~0). c_gemm is their sum. Layer types come from the checkpoint (needs it).
 Across ranks, per step: nccl_transfer sums, over the step's all-reduces, the shortest
 duration any rank saw for each (the transfer itself); nccl - nccl_transfer on a rank
 is time spent waiting for the others. compute_max and c_moe_max: the busiest rank.
@@ -59,7 +66,51 @@ FAMILIES = [  # first match wins; patterns on the lower-case kernel name
 
 # Which family an instant counts towards when kernels of several families overlap: the
 # original order of FAMILIES, before the name rules above were added.
-PRIORITY = ["nccl", "moe", "hyper_connection", "quant_norm_act", "attention", "gemm", "other"]
+PRIORITY = ["nccl", "moe", "hyper_connection", "quant_norm_act", "attention",
+            "gemm_dense_mla_out", "gemm_kda_shared", "gemm_unplaced", "other"]
+GEMM_GROUPS = ("gemm_dense_mla_out", "gemm_kda_shared", "gemm_unplaced")
+
+
+def layer_kinds():
+    """(layers, MLA layers, dense-MLP layers) from the checkpoint's weight names, classified as
+    analysis/roofline.py classifies them for the roofline."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import roofline as rl
+    snap = rl.snapshot()
+    config = json.loads((snap / "config.json").read_text())
+    config = config.get("text_config", config)
+    mla, dense = set(), set()
+    for name, _, _ in rl.tensors(snap):
+        m = re.search(r"layers\.(\d+)\.", name)
+        if m:
+            fam = rl.family(name, int(m.group(1)), config)
+            if fam in ("mla", "mla_indexer"):
+                mla.add(int(m.group(1)))
+            elif fam == "dense_mlp":
+                dense.add(int(m.group(1)))
+    return config["num_hidden_layers"], mla, dense
+
+
+def place_gemms(kernels, layers):
+    """Relabel GEMM kernels by the block they run in: the i-th all-reduce of a step closes
+    block i (block 0 the embedding, then each layer's attention and MLP), the output layer
+    runs after the last. Kernels in GPU start order."""
+    n_layers, mla, dense = layers
+    n_ar = sum(1 for _, _, f in kernels if f == "nccl")
+    out, seen = [], 0
+    for a, b, f in sorted(kernels):
+        if f == "nccl":
+            seen += 1
+        elif f == "gemm":
+            if n_ar != 2 * n_layers + 1 or seen == 0:
+                f = "gemm_unplaced"
+            elif seen == 2 * n_layers + 1:
+                f = "gemm_dense_mla_out"  # the output layer
+            else:
+                layer, mlp = divmod(seen - 1, 2)
+                f = "gemm_dense_mla_out" if (layer in dense if mlp else layer in mla) else "gemm_kda_shared"
+        out.append((a, b, f))
+    return out
 
 
 def family(name):
@@ -93,7 +144,7 @@ def exclusive_by_family(kernels):
     return out
 
 
-def steps_of(trace_file):
+def steps_of(trace_file, layers):
     events = json.load(gzip.open(trace_file))["traceEvents"]
     steps = []
     for e in events:
@@ -126,7 +177,7 @@ def steps_of(trace_file):
                 steps[idx].setdefault("nccl_names", {})[(e["ts"], e["ts"] + e["dur"])] = e["name"].split("(")[0]
     rows = []
     for i, s in enumerate(steps):
-        k = s["kernels"]
+        k = place_gemms(s["kernels"], layers)
         if not k:
             continue
         nccl = [(a, b) for a, b, f in k if f == "nccl"]
@@ -142,6 +193,7 @@ def steps_of(trace_file):
                "_nccl_names": [s.get("nccl_names", {}).get(iv, "") for iv in sorted(nccl)]}
         for fam, t in exclusive_by_family(comp).items():
             row[f"c_{fam}"] = t
+        row["c_gemm"] = sum(row.get(f"c_{g}", 0.0) for g in GEMM_GROUPS)
         rows.append({key: round(v / 1e3, 4) if isinstance(v, float) else v for key, v in row.items()})
         rows[-1]["_nccl_durs"] = [d / 1e3 for d in row["_nccl_durs"]]
         rows[-1]["_nccl_names"] = row["_nccl_names"]
@@ -158,13 +210,15 @@ def main():
         points = sorted(csv.DictReader(f), key=lambda r: float(r["start_epoch"]))
     names = [f"b{p['batch']}_i{p['input_len']}_o{p['output_len']}" for p in points]
 
+    layers = layer_kinds()
+    print(f"{layers[0]} layers; MLA: {sorted(layers[1])}; dense MLP: {sorted(layers[2])}", file=sys.stderr)
     all_rows = []
     for rank, files in sorted(traces.items()):
         files.sort(key=lambda f: int(f.name.split(".")[1]))
         if len(files) != len(names):
             raise SystemExit(f"rank {rank}: {len(files)} traces for {len(names)} sweep points")
         for point, f in zip(names, files):
-            for row in steps_of(f):
+            for row in steps_of(f, layers):
                 all_rows.append({"point": point, "rank": rank, **row})
             print(f"rank {rank} {point}: done", file=sys.stderr)
 

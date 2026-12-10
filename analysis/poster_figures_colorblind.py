@@ -8,14 +8,11 @@ same as analysis/poster_figures.py, whose figure code it mirrors.
                 GPU, and which GPU pairs talk over NVLink or InfiniBand.
     p_topology  one 8192-token TP8 prefill on 2x4 and on 4x2, split as in Eq. 1
                 (breakdown.csv), with the all-reduce model's transfer time marked.
-    p_roofline  the report's roofline, wide, to sit under the breakdown at full width.
-    p_t5        extra decode step time of real prompts over random tokens, measured per
-                job (T5 summary.csv pairs) against the time to read the extra experts
-                they activate (router_summary.csv of the T5 routing run).
+    p_split     share of a step by Eq. 1 part, TP8 and TEP8, decode and prefill (minimal poster).
+    p_roofline_narrow, p_timeline, p_graphs, p_layout: the other blocks' figures.
 """
 
 import csv
-import statistics
 from pathlib import Path
 
 import matplotlib
@@ -23,9 +20,6 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib.patches import FancyBboxPatch, Rectangle  # noqa: E402
-
-from aggregate_runs import full_batch_decode_ms  # noqa: E402
-from run_filter import first_runs, measured  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 DATA = REPO / "submisisons/figures"  # inputs from analysis/figures.py, and the plotted data
@@ -75,29 +69,34 @@ def gpu(ax, x, y, label, color, w=0.8, h=0.55):
 
 
 def setup():
-    fig, (top, bot) = plt.subplots(2, 1, figsize=(4.2, 3.1), gridspec_kw={"height_ratios": [1, 1.25], "hspace": -0.1})
+    fig, (top, bot) = plt.subplots(2, 1, figsize=(4.2, 3.3), gridspec_kw={"height_ratios": [1.14, 1.25], "hspace": -0.1})
     for ax in (top, bot):
         ax.set_axis_off()
         ax.set_aspect("equal")
 
-    # Layouts: one MoE layer's 288 experts on 8 GPUs.
+    # Layouts, scaled down: 16 stand-in experts (288 per MoE layer), 3 of them active for one token.
+    # TP8 gives every GPU a 1/8 slice of every expert; TEP8 gives every GPU whole experts (2 here,
+    # 36 in the model). Slices and whole experts fill the same area: same bytes per GPU.
     top.set_xlim(-0.2, 9.4)
-    top.set_ylim(-0.5, 2.0)
+    top.set_ylim(-0.85, 2.0)
     top.text(0, 1.75, "TP8: experts split 8 ways", fontsize=7.5, fontweight="bold", color=BLUE)
     top.text(4.9, 1.75, "TEP8: 36 whole experts/GPU", fontsize=7.5, fontweight="bold", color=ORANGE)
+    n_experts, active = 16, {0, 1, 10}  # experts 0 and 1 sit on TEP8's GPU 0, expert 10 on its GPU 5
     for g in range(8):
-        x = (g % 4) * 1.0
-        y = 0.8 if g < 4 else 0.0
+        x, y = (g % 4) * 1.0, 0.8 if g < 4 else 0.0
         top.add_patch(Rectangle((x, y), 0.85, 0.7, facecolor="white", edgecolor="#333333", linewidth=0.6))
-        for k in range(6):  # a slice of each of 6 experts
-            top.add_patch(Rectangle((x + 0.06 + k * 0.125, y + 0.08), 0.1, 0.54, facecolor=BLUE,
-                                    alpha=0.35 + 0.1 * (k % 3), linewidth=0))
-        x2 = 4.9 + (g % 4) * 1.0
-        top.add_patch(Rectangle((x2, y), 0.85, 0.7, facecolor="white", edgecolor="#333333", linewidth=0.6))
-        for k in range(3):  # a few whole experts
-            top.add_patch(Rectangle((x2 + 0.08 + k * 0.25, y + 0.08), 0.2, 0.54, facecolor=ORANGE,
-                                    alpha=0.5 + 0.15 * k, linewidth=0))
+        for e in range(n_experts):  # a 1/8 slice of every expert
+            top.add_patch(Rectangle((x + 0.05 + e * 0.047, y + 0.08), 0.039, 0.54, facecolor=BLUE,
+                                    alpha=1.0 if e in active else 0.2, linewidth=0))
+        x2, busiest = 4.9 + (g % 4) * 1.0, g == 0
+        top.add_patch(Rectangle((x2, y), 0.85, 0.7, facecolor="white", edgecolor="black" if busiest else "#333333",
+                                linewidth=1.8 if busiest else 0.6))
+        for k, e in enumerate((2 * g, 2 * g + 1)):  # two whole experts
+            top.add_patch(Rectangle((x2 + 0.09 + k * 0.36, y + 0.08), 0.31, 0.54, facecolor=ORANGE,
+                                    alpha=1.0 if e in active else 0.2, linewidth=0))
     top.text(4.45, -0.38, "both: 2 all-reduces per layer + 1, 91 per pass", ha="center", fontsize=7, color="#444444")
+    top.text(4.45, -0.72, "drawn: 16 of 288 experts in one layer, 2 per TEP8 GPU, 3 active", ha="center", fontsize=7,
+             color="#444444")
 
     # Topologies: 2 nodes x 4 GPUs and 4 nodes x 2 GPUs.
     bot.set_xlim(-0.2, 9.4)
@@ -165,119 +164,13 @@ def topology():
     save(fig, "p_topology", out)
 
 
-def t5_jobs():
-    """T5 timing jobs per layout (random then real text per point, same server): 2x4 runs
-    without a suffix, of the t5 set, from the final campaign with full DeepGEMM warm-up, the
-    first 3 by job ID (run_filter.py)."""
-    return {layout: [run.name for run in first_runs(
-                run for run in SWEEPS.glob(f"*-{layout}-2x4")
-                if (run / "summary.csv").exists() and measured(run, "t5"))]
-            for layout in ["TP8", "TEP8"]}
-
-
-def stalled(job, row):
-    """Whether one point of a run had an engine step over STALL_MS: left out, as in
-    aggregate_runs.py (report, Limitations)."""
-    tag = "_speed" if row["text"] == "speed" else ""
-    with (SWEEPS / job / f"b{row['batch']}_i{row['input_len']}_o{row['output_len']}{tag}.steps.csv").open() as f:
-        return any(float(s["ms"]) > STALL_MS for s in csv.DictReader(f))
-
-
-def t5_router():
-    """The newest routing run that logged real-prompt points."""
-    runs = [p.parent.name for p in sorted(SWEEPS.glob("*-router/router_summary.csv")) if "_speed" in p.read_text()]
-    return runs[-1]
-
-
-def t5():
-    t5_jobs_ = t5_jobs()
-    router = {r["point"]: r for r in csv.DictReader((SWEEPS / t5_router() / "router_summary.csv").open())
-              if int(r["pass_tokens"]) == int(r["point"].split("_")[0][1:])}  # full-batch decode passes
-    per_expert_ms = EXPERT_BYTES / GPUS / HBM_BPS * MOE_LAYERS * 1e3
-    rows = []
-    fig, ax = plt.subplots(figsize=(4.2, 2.1))
-    for x, (b, i) in enumerate(T5_POINTS):
-        name = f"b{b}_i{i}_o128"
-        extra = float(router[name + "_speed"]["distinct_experts_mean"]) - float(router[name]["distinct_experts_mean"])
-        pred = max(extra, 0) * per_expert_ms
-        ax.bar(x, pred, 0.55, color="#DDE6F0", edgecolor=BLUE, linewidth=0.8,
-               label="predicted: extra experts × 1.4 µs × 42 layers" if x == 0 else None)
-        row = {"point": name, "extra_experts": round(extra, 1), "predicted_ms": round(pred, 2)}
-        for dx, layout in [(-0.12, "TP8"), (0.12, "TEP8")]:
-            deltas = []
-            for job in t5_jobs_[layout]:
-                s = {(r["batch"], r["input_len"], r["text"]): r for r in csv.DictReader((SWEEPS / job / "summary.csv").open())}
-                rnd, real = s.get((str(b), str(i), "random")), s.get((str(b), str(i), "speed"))
-                if not rnd or not real or rnd["status"] != "ok" or real["status"] != "ok":
-                    continue
-                if stalled(job, rnd) or stalled(job, real):
-                    continue
-                # Full-batch decode steps, as the Measurement protocol states.
-                d_real = full_batch_decode_ms(SWEEPS / job, b, i, 128, "speed")
-                d_rnd = full_batch_decode_ms(SWEEPS / job, b, i, 128)
-                if d_real is not None and d_rnd is not None:
-                    deltas.append(d_real - d_rnd)
-            ax.scatter([x + dx] * len(deltas), deltas, s=22, zorder=3, color=BLUE if layout == "TP8" else ORANGE,
-                       edgecolor="black", linewidth=0.4, label=f"measured, {layout}" if x == 0 else None)
-            row[f"{layout}_measured_ms"] = " ".join(f"{d:.2f}" for d in deltas)
-        ax.text(x, -0.32, f"+{extra:.0f} experts" if extra > 0.5 else "same experts", ha="center",
-                va="top", fontsize=6.5, color=BLUE)
-        rows.append(row)
-    ax.tick_params(axis="x", length=0, pad=12)
-    ax.set_xticks(range(len(T5_POINTS)), [f"batch {b}\n{i // 1024}K in" if i >= 1024 else f"batch {b}\n{i} in"
-                                          for b, i in T5_POINTS])
-    ax.set_ylabel("extra decode step (ms)\nreal − random text")
-    ax.axhline(0, color="black", lw=0.6)
-    ax.set_ylim(-0.75, 4.6)
-    ax.legend(fontsize=6.5, frameon=False, loc="upper left")
-    save(fig, "p_t5", rows)
-
-
-def roofline():
-    """The report's roofline (roofline.csv) drawn wide, to fill a block's width under the
-    breakdown instead of sitting beside text, legend on the right."""
-    from matplotlib.lines import Line2D
-    p, b = 1.453e15, 2.282e12  # measured FP8 GEMM and HBM peaks (figures.peaks)
-    rows = list(csv.DictReader((DATA / "roofline.csv").open()))
-    colors = {"moe": BLUE, "gemm": GREEN}
-    # One marker per trace point, in the report figure's order and shapes (figures.POINTS).
-    names = {"b1_i512_o128": "decode, batch 1", "b8_i512_o128": "decode, batch 8",
-             "b32_i512_o128": "decode, batch 32", "b128_i512_o128": "decode, batch 128",
-             "b1_i512_o1": "prefill 512", "b1_i8192_o1": "prefill 8192"}
-    markers = dict(zip(names, "osvP^D"))
-    fig, ax = plt.subplots(figsize=(7.2, 2.5))
-    ridge = p / b
-    ax.axvspan(0.5, ridge, color="#EEF2F6", zorder=0)
-    ax.plot([0.5, ridge, 3000], [0.5 * b / 1e12, p / 1e12, p / 1e12], color="black", linewidth=1.2)
-    ax.text(ridge, p / 1e12 * 1.3, f"ridge {ridge:.0f} FLOP/B", fontsize=8, ha="center")
-    ax.text(1.4, 1.4 * b / 1e12 * 1.7, f"HBM {b / 1e12:.2f} TB/s", fontsize=8, rotation=22)
-    ax.text(1400, p / 1e12 * 0.55, f"FP8 {p / 1e15:.2f} PFLOP/s", fontsize=8, ha="center")
-    ax.text(0.6, 2500, "memory-bound", fontsize=8, color="#555555", style="italic", va="top")
-    for r in rows:
-        ax.scatter(float(r["intensity"]), float(r["tflops"]), marker=markers[r["point"]], s=34,
-                   color=colors[r["family"]], edgecolor="black" if r["layout"] == "TEP8" else "none",
-                   linewidth=0.8, zorder=3)
-    ax.set_xscale("log")
-    ax.set_yscale("log")
-    ax.set_xlim(0.5, 3000)
-    ax.set_xlabel("Arithmetic intensity (FLOP/byte)")
-    ax.set_ylabel("TFLOP/s per GPU")
-    legend = [Line2D([], [], marker="o", linestyle="", color=BLUE, label="Routed experts"),
-              Line2D([], [], marker="o", linestyle="", color=GREEN, label="Other GEMMs"),
-              Line2D([], [], marker="o", linestyle="", markerfacecolor="white", markeredgecolor="black",
-                     label="black edge: TEP8")]
-    legend += [Line2D([], [], marker=m, linestyle="", color="gray", label=names[k]) for k, m in markers.items()]
-    ax.legend(handles=legend, fontsize=7, frameon=False, loc="upper left", bbox_to_anchor=(1.0, 1.05))
-    save(fig, "p_roofline")
-
-
 def roofline_narrow():
     """The roofline at a third of the poster's width, for the minimal poster (poster_minimal.tex):
     same points and markers as roofline(), legend inside."""
     from matplotlib.lines import Line2D
     p, b = 1.453e15, 2.282e12
     rows = list(csv.DictReader((DATA / "roofline.csv").open()))
-    colors = {"moe": BLUE, "gemm": GREEN}
+    colors = {"moe": BLUE, "gemm_dense_mla_out": GREEN, "gemm_kda_shared": "#666666"}
     names = {"b1_i512_o128": "decode, batch 1", "b8_i512_o128": "decode, batch 8",
              "b32_i512_o128": "decode, batch 32", "b128_i512_o128": "decode, batch 128",
              "b1_i512_o1": "prefill 512", "b1_i8192_o1": "prefill 8192"}
@@ -291,6 +184,8 @@ def roofline_narrow():
     ax.text(1.4, 1.4 * b / 1e12 * 1.7, f"HBM {b / 1e12:.2f} TB/s", fontsize=8, rotation=22)
     ax.text(0.6, 2500, "memory-bound", fontsize=8, color="#555555", style="italic", va="top")
     for r in rows:
+        if r["layout"] == "TEP8" and r["family"] != "moe":
+            continue  # the same GEMM kernels as TP8: only the experts differ by layout
         ax.scatter(float(r["intensity"]), float(r["tflops"]), marker=markers[r["point"]], s=30,
                    color=colors[r["family"]], edgecolor="black" if r["layout"] == "TEP8" else "none",
                    linewidth=0.8, zorder=3)
@@ -301,42 +196,59 @@ def roofline_narrow():
     ax.set_xlabel("Arithmetic intensity (FLOP/byte)")
     ax.set_ylabel("TFLOP/s per GPU")
     legend = [Line2D([], [], marker="o", linestyle="", color=BLUE, label="Routed experts"),
-              Line2D([], [], marker="o", linestyle="", color=GREEN, label="Other GEMMs")]
+              Line2D([], [], marker="o", linestyle="", color=GREEN, label="Dense MLP, MLA, output"),
+              Line2D([], [], marker="o", linestyle="", color="#666666", label="KDA, shared expert")]
     legend += [Line2D([], [], marker=m, linestyle="", color="gray", label=names[k]) for k, m in markers.items()]
     legend.append(Line2D([], [], marker="o", linestyle="", color="white", markeredgecolor="black",
-                         label="black edge: TEP8"))
+                         label="black edge: TEP8 experts"))
     ax.legend(handles=legend, fontsize=5.5, frameon=False, loc="lower right", ncol=2)
     save(fig, "p_roofline_narrow")
 
 
-def prefill():
-    """Share of one prefill pass (TP8, 2x4) by Eq. 1 part: 512 tokens against 8192 tokens."""
-    rows = {r["point"]: r for r in csv.DictReader((DATA / "breakdown.csv").open())
-            if r["layout"] == "TP8" and r["topology"] == "2x4"}
+def split():
+    """Share of one step by Eq. 1 part, TP8 against TEP8 on 2x4: decode at batch 1 and 128, prefill
+    passes of 512 and 8192 tokens (breakdown.csv, from the T2 traces)."""
+    rows = {(r["layout"], r["point"]): r for r in csv.DictReader((DATA / "breakdown.csv").open())
+            if r["topology"] == "2x4"}
     compute_keys = ["moe_ms", "gemm_ms", "attention_ms", "hyper_connection_ms", "quant_norm_act_ms", "other_ms"]
     parts = [("Compute", GREEN, lambda r: sum(float(r[k]) for k in compute_keys)),
              ("All-reduce transfer", RED, lambda r: float(r["nccl_transfer_ms"])),
              ("Waiting for peers", PINK, lambda r: float(r["nccl_wait_ms"])),
              ("Idle", "#DDDDDD", lambda r: float(r["idle_ms"]))]
-    fig, ax = plt.subplots(figsize=(4.2, 1.8))
-    out = []
-    for y, (point, label) in enumerate([("b1_i512_o1", "512 tokens"), ("b1_i8192_o1", "8192 tokens")]):
-        r, left = rows[point], 0.0
-        total = sum(get(r) for _, _, get in parts)
-        for name, color, get in parts:
-            v = 100 * get(r) / total
-            ax.barh(y, v, left=left, color=color, height=0.6, edgecolor="white", linewidth=0.6,
-                    label=name if y == 0 else None)
-            if v > 9:
-                ax.text(left + v / 2, y, f"{get(r):.0f} ms", ha="center", va="center", fontsize=7.5,
-                        color="white" if color != "#DDDDDD" else "black", fontweight="bold")
-            left += v
-        out.append({"pass": label, **{name: round(get(r), 1) for name, _, get in parts}})
-    ax.set_yticks([0, 1], ["512 tokens", "8192 tokens"])
+    steps = [("b1_i512_o128", "decode, batch 1"), ("b128_i512_o128", "decode, batch 128"),
+             ("b1_i512_o1", "prefill, 512 tokens"), ("b1_i8192_o1", "prefill, 8192 tokens")]
+    fig, ax = plt.subplots(figsize=(4.2, 3.0))
+    out, ticks, y = [], [], 0.0
+    for point, label in steps:
+        ax.text(0, y - 0.62, label, fontsize=7.5, fontweight="bold", va="center")
+        for layout in ("TP8", "TEP8"):
+            r, left = rows[(layout, point)], 0.0
+            total = sum(get(r) for _, _, get in parts)
+            for name, color, get in parts:
+                v = 100 * get(r) / total
+                ax.barh(y, v, left=left, color=color, height=0.72, edgecolor="white", linewidth=0.6,
+                        label=name if not out else None)
+                if v > 11:
+                    ms = get(r)
+                    ax.text(left + v / 2, y, f"{ms:.1f}" if total < 50 else f"{ms:.0f}", ha="center", va="center",
+                            fontsize=6.5, color="white" if color != "#DDDDDD" else "black", fontweight="bold")
+                left += v
+            ax.text(101.5, y, f"{total:.1f} ms" if total < 50 else f"{total:.0f} ms", va="center", fontsize=6.5)
+            ticks.append((y, layout))
+            out.append({"step": label, "layout": layout, **{name: round(get(r), 2) for name, _, get in parts},
+                        "total_ms": round(total, 2)})
+            y += 1.0
+        y += 0.75
+    ax.set_yticks([t for t, _ in ticks], [l for _, l in ticks], fontsize=7)
+    ax.set_ylim(y - 0.9, -1.1)
     ax.set_xlim(0, 100)
-    ax.set_xlabel("share of the pass (%), TP8, 2 nodes")
-    ax.legend(ncol=2, fontsize=6.5, frameon=False, loc="lower center", bbox_to_anchor=(0.5, 1.0))
-    save(fig, "p_prefill", out)
+    ax.tick_params(axis="y", length=0)
+    for side in ("top", "right", "left"):
+        ax.spines[side].set_visible(False)
+    ax.set_xlabel("share of the step (%), ms in the bars, 2 nodes", fontsize=7.5)
+    ax.legend(ncol=4, fontsize=6, frameon=False, loc="lower center", bbox_to_anchor=(0.5, 1.0),
+              handlelength=1.2, columnspacing=0.8)
+    save(fig, "p_split", out)
 
 
 def graphs():
@@ -419,13 +331,10 @@ def timeline():
 
 
 if __name__ == "__main__":
-    roofline()
     setup()
     topology()
-    t5()
-    # The minimal poster's own (poster_minimal.tex).
     roofline_narrow()
     timeline()
-    prefill()
+    split()
     graphs()
     layout()

@@ -41,12 +41,14 @@ SWEEPS = REPO / "results/sweeps/first-runs"
 # One colour per quantity, the same in every figure.
 COLORS = {
     "moe": "#4C72B0", "gemm": "#55A868", "attention": "#8172B2", "hyper_connection": "#CCB974",
+    "gemm_dense_mla_out": "#55A868", "gemm_kda_shared": "#937860",
     "quant_norm_act": "#64B5CD", "other": "#AAAAAA",
     "nccl_transfer": "#C44E52", "nccl_wait": "#F2A6A8", "idle": "#FFFFFF",
     "TP8": "#4C72B0", "TEP8": "#DD8452", "2x4": "#4C72B0", "4x2": "#DD8452",
 }
 LABELS = {
     "moe": "Routed experts", "gemm": "Other GEMMs", "attention": "Attention (KDA, MLA)",
+    "gemm_dense_mla_out": "Dense MLP, MLA, output GEMMs", "gemm_kda_shared": "KDA, shared-expert GEMMs",
     "hyper_connection": "Hyper-connections", "quant_norm_act": "Quant., norms, act.", "other": "Other kernels",
     "nccl_transfer": "All-reduce transfer", "nccl_wait": "All-reduce waiting", "idle": "GPU idle",
 }
@@ -163,8 +165,11 @@ def roofline():
     linear, other = rl.weights(snap, config)
     runs = trace_runs()
     # Trace families -> roofline families. KDA's recurrent state belongs to the
-    # attention kernels, not to its projections, so it is left out of "gemm".
-    gemm_fams = ("kda", "mla", "mla_indexer", "dense_mlp", "shared_expert", "lm_head", "router")
+    # attention kernels, not to its projections, so it is left out of the KDA group. The other
+    # GEMMs split by the block they run in (trace_breakdown.py): the groups that pass the ridge
+    # in long prefill, and the rest.
+    gemm_groups = {"gemm_dense_mla_out": ("dense_mlp", "mla", "mla_indexer", "lm_head"),
+                   "gemm_kda_shared": ("kda", "shared_expert", "router")}
     # (phase, tokens in the pass, requests): a decode step of batch b passes b tokens.
     shapes = {p: ("decode", b, b) if o > 1 else ("prefill", i, 1) for p in POINTS for b, i, o in [shape(p)]}
     rows = []
@@ -187,11 +192,11 @@ def roofline():
             # waiting. Trace times are averages over GPUs, so compare like with like.
             fams = rl.per_gpu(linear, other, config, "TP8", t, requests)
             kda_state = 2 * requests * len(config["linear_attn_config"]["kda_layers"]) * rl.KDA_STATE_BYTES / rl.GPUS
-            groups = {
-                "moe": (fams["routed_experts"][0], fams["routed_experts"][1], r.get("c_moe", 0)),
-                "gemm": (sum(fams[f][0] for f in gemm_fams if f in fams),
-                         sum(fams[f][1] for f in gemm_fams if f in fams) - kda_state, r.get("c_gemm", 0)),
-            }
+            groups = {"moe": (fams["routed_experts"][0], fams["routed_experts"][1], r.get("c_moe", 0))}
+            for g, members in gemm_groups.items():
+                groups[g] = (sum(fams[f][0] for f in members if f in fams),
+                             sum(fams[f][1] for f in members if f in fams) - (kda_state if "kda" in members else 0),
+                             r.get(f"c_{g}", 0))
             for fam, (flops, nbytes, ms) in groups.items():
                 if ms <= 0:
                     continue
@@ -201,6 +206,8 @@ def roofline():
                              "intensity": round(intensity, 1), "tflops": round(perf / 1e12, 2),
                              "pct_of_roof": round(100 * perf / min(p, intensity * b), 1),
                              "hbm_gbs": round(nbytes / (ms / 1e3) / 1e9, 0)})
+                if layout == "TEP8" and fam != "moe":
+                    continue  # the same GEMM kernels as TP8: only the experts differ by layout
                 ax.scatter(intensity, perf / 1e12, marker=markers[point], s=26, color=COLORS[fam],
                            edgecolor="black" if layout == "TEP8" else "none", linewidth=0.8, zorder=3)
     ax.set_xscale("log")
@@ -209,9 +216,11 @@ def roofline():
     ax.set_ylabel("Achieved TFLOP/s per GPU")
     from matplotlib.lines import Line2D
     legend = [Line2D([], [], marker="o", linestyle="", color=COLORS["moe"], label="Routed experts"),
-              Line2D([], [], marker="o", linestyle="", color=COLORS["gemm"], label="Other GEMMs"),
+              Line2D([], [], marker="o", linestyle="", color=COLORS["gemm_dense_mla_out"],
+                     label=LABELS["gemm_dense_mla_out"]),
+              Line2D([], [], marker="o", linestyle="", color=COLORS["gemm_kda_shared"], label=LABELS["gemm_kda_shared"]),
               Line2D([], [], marker="o", linestyle="", markerfacecolor="white", markeredgecolor="black",
-                     label="black edge: TEP8")]
+                     label="black edge: TEP8 experts")]
     legend += [Line2D([], [], marker=m, linestyle="", color="gray", label=POINTS[k].replace("\n", " "))
                for k, m in markers.items()]
     ax.legend(handles=legend, fontsize=6, frameon=False, loc="upper left")

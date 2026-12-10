@@ -1,0 +1,9 @@
+step,layout,Compute,All-reduce transfer,Waiting for peers,Idle,total_ms
+"decode, batch 1",TP8,5.65,2.2,0.35,1.78,9.98
+"decode, batch 1",TEP8,5.82,2.23,1.1,1.74,10.89
+"decode, batch 128",TP8,23.04,16.6,0.9,2.81,43.35
+"decode, batch 128",TEP8,22.14,16.75,1.86,2.64,43.4
+"prefill, 512 tokens",TP8,30.86,28.94,82.63,23.63,166.06
+"prefill, 512 tokens",TEP8,29.02,29.32,86.31,24.17,168.82
+"prefill, 8192 tokens",TP8,240.61,199.91,4.13,13.64,458.3
+"prefill, 8192 tokens",TEP8,214.71,198.79,27.39,13.04,453.92
