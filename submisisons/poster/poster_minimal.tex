@@ -107,8 +107,7 @@
     \plain{3-5 runs per point, kernel traces once}
     \plain{A setting wins only if all its runs beat the other's}
     \plain{FP8 kernels built at startup}
-    {\color{bad}[pending: add Paul's jobs]}
-    \takeaway{691 GPU-hours, 371 jobs, 26.7 kg eCO$_2$}
+    \takeaway{991 GPU-hours, 527 jobs, 38.3 kg eCO$_2$}
 }
 \end{columns}
 
@@ -134,7 +133,7 @@
 \column{0.333}
 \cell{Launch Inefficiency}{
     \fig{16.5cm}{p_graphs.pdf}
-    \bad{Past 256 tokens: $\sim$60 ms of CPU overhead}
+    \bad{Past 256 tokens: 27-61 ms of CPU overhead}
     \good{Graphs to 1024 tokens: -44\% for 8\% of KV cache}
     \bad{Prompt joining decode: 2.8-14$\times$ longer step}
     \takeaway{Prefill past 256 tokens waits for the CPU}
@@ -146,7 +145,7 @@
 \column{0.333}
 \cell{Topology Inefficiency}{
     \fig{16.5cm}{p_topology.pdf}
-    \bad{8192 tokens on 4 half nodes: +301 ms all-reduce}
+    \bad{4 half nodes: +301-305 ms all-reduce, both layouts}
     \bad{4$\times$2: 64 MiB all-reduce +23\% as vLLM starts it}
     \takeaway{Use few, full nodes}
 }
@@ -164,6 +163,7 @@
     \vspace{6mm}
     \good{As few nodes as possible, all GPUs of each}
     \good{TP8 at small batches}
+    \good{TEP8 only if long-prompt TTFT matters most}
     \good{CUDA graphs up to 1024 tokens}
     \good{Calibrate all-reduces as vLLM starts them}
     \plain{Open: steps with a prompt +27-31 ms over decode}

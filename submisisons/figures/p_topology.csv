@@ -1,3 +1,5 @@
-topology,Compute,All-reduce transfer,Waiting,Idle,model_lo_ms,model_hi_ms
-4x2,239.9,500.2,4.9,13.6,404.02,412.62
-2x4,240.6,199.9,4.1,13.6,201.8,202.0
+layout,topology,Compute,All-reduce transfer,Waiting,Idle,model_lo_ms,model_hi_ms
+TP8,2x4,240.6,199.9,4.1,13.6,201.8,202.0
+TEP8,2x4,214.7,198.8,27.4,13.0,201.8,202.0
+TP8,4x2,239.9,500.2,4.9,13.6,404.02,412.62
+TEP8,4x2,214.1,502.9,29.2,13.2,404.02,412.62

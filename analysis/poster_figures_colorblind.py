@@ -6,7 +6,7 @@ same as analysis/poster_figures.py, whose figure code it mirrors.
 
     p_setup     the two layouts and two topologies, drawn: what TP8 and TEP8 put on each
                 GPU, and which GPU pairs talk over NVLink or InfiniBand.
-    p_topology  one 8192-token TP8 prefill on 2x4 and on 4x2, split as in Eq. 1
+    p_topology  one 8192-token prefill, TP8 and TEP8, on 2x4 and on 4x2, split as in Eq. 1
                 (breakdown.csv), with the all-reduce model's transfer time marked.
     p_split     share of a step by Eq. 1 part, TP8 and TEP8, decode and prefill (minimal poster).
     p_roofline_narrow, p_timeline, p_graphs, p_layout: the other blocks' figures.
@@ -128,37 +128,47 @@ def setup():
 
 
 def topology():
-    rows = {r["topology"]: r for r in csv.DictReader((DATA / "breakdown.csv").open())
-            if r["layout"] == "TP8" and r["point"] == "b1_i8192_o1"}
+    """One 8192-token prefill pass, TP8 and TEP8, on 2x4 and on 4x2, split as in Eq. 1 (breakdown.csv),
+    with the all-reduce model's transfer marked (the same for both layouts: the same all-reduces)."""
+    rows = {(r["layout"], r["topology"]): r for r in csv.DictReader((DATA / "breakdown.csv").open())
+            if r["point"] == "b1_i8192_o1"}
     compute_keys = ["moe_ms", "gemm_ms", "attention_ms", "hyper_connection_ms", "quant_norm_act_ms", "other_ms"]
     parts = [("Compute", GREEN, lambda r: sum(float(r[k]) for k in compute_keys)),
              ("All-reduce transfer", RED, lambda r: float(r["nccl_transfer_ms"])),
              ("Waiting", PINK, lambda r: float(r["nccl_wait_ms"])),
              ("Idle", "#DDDDDD", lambda r: float(r["idle_ms"]))]
-    fig, ax = plt.subplots(figsize=(4.2, 1.7))
-    out = []
-    for y, topo in enumerate(["4x2", "2x4"]):
-        r, left = rows[topo], 0.0
-        for label, color, get in parts:
-            v = get(r)
-            ax.barh(y, v, left=left, color=color, height=0.55, edgecolor="white", linewidth=0.6,
-                    label=label if y == 0 else None)
-            if v > 60:
-                ax.text(left + v / 2, y, f"{v:.0f}", ha="center", va="center", fontsize=8, color="white",
-                        fontweight="bold")
-            left += v
-        ax.text(left + 8, y, f"{left:.0f} ms", va="center", fontsize=8)
+    fig, ax = plt.subplots(figsize=(4.2, 2.5))
+    out, ticks, y = [], [], 0.0
+    for topo, title in [("2x4", "two full nodes (2×4)"), ("4x2", "four half nodes (4×2)")]:
+        ax.text(0, y - 0.66, title, fontsize=7.5, fontweight="bold", va="center")
         lo, hi = MODEL_MS[topo]
-        c0 = parts[0][2](r)
-        ax.plot([c0 + lo, c0 + hi], [y + 0.36, y + 0.36], color="black", lw=2.2, solid_capstyle="butt")
-        ax.plot([c0 + lo, c0 + lo], [y + 0.3, y + 0.42], color="black", lw=1)
-        ax.text(c0 + hi + 10, y + 0.36, "model " + (f"{lo:.0f}" if round(lo) == round(hi) else f"{lo:.0f}-{hi:.0f}"),
-                va="center", fontsize=7)
-        out.append({"topology": topo, **{label: round(get(r), 1) for label, _, get in parts},
-                    "model_lo_ms": lo, "model_hi_ms": hi})
-    ax.set_yticks([0, 1], ["4×2", "2×4"])
-    ax.set_xlabel("ms per 8192-token prefill, TP8 (mean GPU)")
+        for layout in ("TP8", "TEP8"):
+            r, left = rows[(layout, topo)], 0.0
+            for label, color, get in parts:
+                v = get(r)
+                ax.barh(y, v, left=left, color=color, height=0.6, edgecolor="white", linewidth=0.6,
+                        label=label if not out else None)
+                if v > 60:
+                    ax.text(left + v / 2, y, f"{v:.0f}", ha="center", va="center", fontsize=7, color="white",
+                            fontweight="bold")
+                left += v
+            ax.text(left + 8, y, f"{left:.0f} ms", va="center", fontsize=7)
+            c0 = parts[0][2](r)  # the model's transfer, placed after the compute
+            ax.plot([c0 + lo, c0 + hi], [y - 0.42, y - 0.42], color="black", lw=2.0, solid_capstyle="butt")
+            ax.plot([c0 + lo, c0 + lo], [y - 0.48, y - 0.36], color="black", lw=1)
+            if layout == "TP8":
+                ax.text(c0 + hi + 10, y - 0.42, "model " + (f"{lo:.0f}" if round(lo) == round(hi) else f"{lo:.0f}-{hi:.0f}"),
+                        va="center", fontsize=6.5)
+            ticks.append((y, layout))
+            out.append({"layout": layout, "topology": topo, **{label: round(get(r), 1) for label, _, get in parts},
+                        "model_lo_ms": lo, "model_hi_ms": hi})
+            y += 1.0
+        y += 0.8
+    ax.set_yticks([t for t, _ in ticks], [l for _, l in ticks], fontsize=7)
+    ax.tick_params(axis="y", length=0)
+    ax.set_ylim(y - 1.0, -1.1)
     ax.set_xlim(0, 880)
+    ax.set_xlabel("ms per 8192-token prefill (mean GPU)", fontsize=8)
     ax.legend(ncol=4, fontsize=6.5, frameon=False, loc="lower center", bbox_to_anchor=(0.5, 1.0),
               handlelength=1.2, columnspacing=1)
     save(fig, "p_topology", out)
@@ -281,35 +291,57 @@ def graphs():
 
 
 def layout():
-    """TEP8 output throughput relative to TP8, 512-token inputs, per batch and topology (T4)."""
-    rows = {(r["topology"], int(r["batch"])): r for r in csv.DictReader((DATA / "t4_winner.csv").open())
-            if r["input_len"] == "512"}
-    batches = [1, 8, 32, 128]
-    verdict = {(r["a"].split()[1], int(r["batch"])): r["verdict"]
-               for r in csv.DictReader((SWEEPS / "comparisons.csv").open())
-               if r["compare"] == "layout" and r["metric"] == "output_tokens_per_s"
-               and r["input_len"] == "512" and r["output_len"] == "128"}
-    fig, ax = plt.subplots(figsize=(4.2, 2.0))
+    """TEP8 against TP8 (T4, comparisons.csv; hatched: the 5 runs of each layout overlap).
+    Top: output throughput at 512-token inputs, per batch. Bottom, at batch 1 per input length:
+    time to first token (prefill) and time per output token (decode); each layout wins one (H2)."""
+    comp = [r for r in csv.DictReader((SWEEPS / "comparisons.csv").open())
+            if r["compare"] == "layout" and r["output_len"] == "128"]
+
+    def cell(metric, topo, batch, inp):
+        r = next(r for r in comp if r["metric"] == metric and r["a"] == f"TP8 {topo}"
+                 and r["batch"] == str(batch) and r["input_len"] == str(inp))
+        return 100 * (float(r["ratio_b_over_a"]) - 1), r["verdict"] == "separated"
+
+    def bar(ax, x, v, sep, color, label=None, unit="%"):
+        ax.bar(x, v, 0.36, color=color, label=label)
+        if not sep:
+            ax.bar(x, v, 0.36, color="white", alpha=0.55, hatch="////", edgecolor=color, linewidth=0)
+        ax.text(x, v + (0.4 if v >= 0 else -0.4), f"{v:+.0f}{unit}", ha="center", va="bottom" if v >= 0 else "top",
+                fontsize=6)
+
+    batches, inputs = [1, 8, 32, 128], [(512, "512"), (4096, "4K"), (32768, "32K")]
+    fig, (top, bot) = plt.subplots(2, 1, figsize=(4.2, 4.0), gridspec_kw={"hspace": 0.32})
     out = []
     for k, (topo, color) in enumerate([("2x4", BLUE), ("4x2", ORANGE)]):
-        vals = [(float(rows[(topo, b)]["tep8_over_tp8"]) - 1) * 100 for b in batches]
-        out += [{"topology": topo, "batch": b, "tep8_vs_tp8_pct": round(v, 1)} for b, v in zip(batches, vals)]
-        xs = [i + (k - 0.5) * 0.36 for i in range(len(batches))]
-        ax.bar(xs, vals, 0.36, color=color, label=topo.replace("x", "×"))
-        for x, v, b in zip(xs, vals, batches):
-            if verdict[(topo, b)] != "separated":  # the 5 runs of each layout overlap
-                ax.bar(x, v, 0.36, color="white", alpha=0.55, hatch="////", edgecolor=color, linewidth=0)
-        for x, v in zip(xs, vals):
-            ax.text(x, v + (0.4 if v >= 0 else -0.4), f"{v:+.0f}%", ha="center", va="bottom" if v >= 0 else "top",
-                    fontsize=6.5)
-    ax.axhline(0, color="black", lw=0.8)
-    ax.set_xticks(range(len(batches)), [f"batch {b}" for b in batches])
-    ax.set_ylabel("TEP8 vs TP8\noutput tokens/s (%)", fontsize=8)
-    vals = [v["tep8_vs_tp8_pct"] for v in out]
-    ax.set_ylim(min(vals) - 3, max(vals) + 3)
-    ax.legend(fontsize=7, frameon=False, loc="lower right", ncol=2)
-    ax.text(0.01, 0.98, "512-token inputs; hatched: run ranges overlap", transform=ax.transAxes,
-            fontsize=6.5, va="top", color="#444444")
+        dx = (k - 0.5) * 0.36
+        for i, b in enumerate(batches):
+            v, sep = cell("output_tokens_per_s", topo, b, 512)
+            bar(top, i + dx, v, sep, color, topo.replace("x", "×") if i == 0 else None)
+            out.append({"metric": "output_tokens_per_s", "topology": topo, "batch": b, "input_len": 512,
+                        "tep8_vs_tp8_pct": round(v, 1), "separated": sep})
+        for g, metric in enumerate(["ttft_ms", "tpot_ms"]):
+            for i, (inp, _) in enumerate(inputs):
+                v, sep = cell(metric, topo, 1, inp)
+                bar(bot, g * 3.6 + i + dx, v, sep, color, unit="")
+                out.append({"metric": metric, "topology": topo, "batch": 1, "input_len": inp,
+                            "tep8_vs_tp8_pct": round(v, 1), "separated": sep})
+    for ax in (top, bot):
+        ax.axhline(0, color="black", lw=0.8)
+        ax.tick_params(axis="x", length=0)
+    top.set_xticks(range(len(batches)), [f"batch {b}" for b in batches], fontsize=7)
+    top.set_ylabel("TEP8 vs TP8\noutput tokens/s (%)", fontsize=7.5)
+    top.set_ylim(-12.5, 8)
+    top.text(0.01, 0.98, "512-token inputs; below 0: TEP8 slower", transform=top.transAxes, fontsize=6.5,
+             va="top", color="#444444")
+    top.legend(fontsize=6.5, frameon=False, loc="lower right", ncol=2)
+    bot.set_xticks([g * 3.6 + i for g in range(2) for i in range(3)], [n for _ in range(2) for _, n in inputs],
+                   fontsize=7)
+    bot.set_ylabel("TEP8 vs TP8\ntime, batch 1 (%)", fontsize=7.5)
+    bot.set_ylim(-7, 12.5)
+    for g, name in enumerate(["time to first token", "time per output token"]):
+        bot.text(g * 3.6 + 1, 11.8, name, ha="center", va="top", fontsize=7, fontweight="bold")
+    bot.text(0.99, 0.04, "below 0: TEP8 faster\nhatched: runs overlap", transform=bot.transAxes, fontsize=6.5,
+             color="#444444", ha="right")
     save(fig, "p_layout", out)
 
 
