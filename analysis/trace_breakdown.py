@@ -21,7 +21,8 @@ follows the last). c_gemm_dense_mla_out: MLA layers' attention projections and i
 the dense MLP layers and the output layer, the GEMMs that pass the roofline's ridge in
 long prefill. c_gemm_kda_shared: KDA layers' projections and the MoE layers' shared
 expert and router. c_gemm_unplaced: GEMMs before the first all-reduce or in a step without
-91 (should be ~0). c_gemm is their sum. Layer types come from the checkpoint (needs it).
+91 (should be ~0). c_gemm is their sum. Layer types come from the checkpoint's config and
+weight index (layer_kinds).
 Across ranks, per step: nccl_transfer sums, over the step's all-reduces, the shortest
 duration any rank saw for each (the transfer itself); nccl - nccl_transfer on a rank
 is time spent waiting for the others. compute_max and c_moe_max: the busiest rank.
@@ -72,15 +73,17 @@ GEMM_GROUPS = ("gemm_dense_mla_out", "gemm_kda_shared", "gemm_unplaced")
 
 
 def layer_kinds():
-    """(layers, MLA layers, dense-MLP layers) from the checkpoint's weight names, classified as
-    analysis/roofline.py classifies them for the roofline."""
+    """(layers, MLA layers, dense-MLP layers) from the checkpoint's config and weight index (its
+    weight names, classified as analysis/roofline.py classifies them); the weights themselves are
+    not needed: hf download $MODEL config.json model.safetensors.index.json --revision $MODEL_REVISION"""
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import roofline as rl
     snap = rl.snapshot()
     config = json.loads((snap / "config.json").read_text())
     config = config.get("text_config", config)
+    names = json.loads((snap / "model.safetensors.index.json").read_text())["weight_map"]
     mla, dense = set(), set()
-    for name, _, _ in rl.tensors(snap):
+    for name in names:
         m = re.search(r"layers\.(\d+)\.", name)
         if m:
             fam = rl.family(name, int(m.group(1)), config)

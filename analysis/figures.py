@@ -32,6 +32,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
+from feasibility import KDA_LAYERS  # noqa: E402  (config.json: linear_attn_config.kda_layers)
 from run_filter import first_runs, measured  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
@@ -159,10 +160,13 @@ def peaks():
 def roofline():
     rl = load_roofline_module()
     p, b = peaks()
-    snap = rl.snapshot()
-    config = json.loads((snap / "config.json").read_text())
-    config = config.get("text_config", config)
-    linear, other = rl.weights(snap, config)
+    # FLOPs and bytes per GPU and family from results/roofline/families.csv, which
+    # analysis/roofline.py computed from the checkpoint's weight shapes (rl.per_gpu, decode with
+    # one request per token, prefill with one request), so this figure needs no checkpoint.
+    families = defaultdict(dict)
+    for r in csv.DictReader((REPO / "results/roofline/families.csv").open()):
+        if r["layout"] == "TP8" and r["family"] != "total":
+            families[(r["phase"], int(r["tokens"]))][r["family"]] = (float(r["gflop"]) * 1e9, float(r["mbytes"]) * 1e6)
     runs = trace_runs()
     # Trace families -> roofline families. KDA's recurrent state belongs to the
     # attention kernels, not to its projections, so it is left out of the KDA group. The other
@@ -190,8 +194,8 @@ def roofline():
             # Average GPU: under TEP8 it reads 1/8 of the active experts' weights, as
             # under TP8; the busiest GPU reads more, which shows as the others' NCCL
             # waiting. Trace times are averages over GPUs, so compare like with like.
-            fams = rl.per_gpu(linear, other, config, "TP8", t, requests)
-            kda_state = 2 * requests * len(config["linear_attn_config"]["kda_layers"]) * rl.KDA_STATE_BYTES / rl.GPUS
+            fams = families[(phase, t)]
+            kda_state = 2 * requests * KDA_LAYERS * rl.KDA_STATE_BYTES / rl.GPUS
             groups = {"moe": (fams["routed_experts"][0], fams["routed_experts"][1], r.get("c_moe", 0))}
             for g, members in gemm_groups.items():
                 groups[g] = (sum(fams[f][0] for f in members if f in fams),
