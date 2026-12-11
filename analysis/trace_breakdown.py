@@ -2,12 +2,17 @@
 
     python analysis/trace_breakdown.py results/sweeps/<job>-<layout>-<NxG>-torchprof
 
+A run of the mixtrace sweep (co-location, no summary.csv points) is read from colocate.csv
+instead: per probe, its mixed steps (the prompt plus the decode batch) and the decode-only
+steps between them are summarised apart (phase "mixed" and "decode").
+
 Each worker writes one trace per measured run (sweep point). A step is one vLLM
 `execute_context_<reqs>(<tokens>)_generation_<reqs>(<tokens>)` annotation on the
 CPU; each GPU kernel belongs to the step whose CPU window contains its launch call
 (matched by correlation id), so asynchronous execution cannot move it between steps.
 
 Per step and rank (milliseconds):
+    window     the step's CPU annotation, start to end
     gpu_span   first kernel start to last kernel end
     busy       union of all kernel intervals
     nccl       union of NCCL kernels (all-reduce: transfer plus waiting for peers)
@@ -196,7 +201,7 @@ def steps_of(trace_file, layers):
         span = max(b for _, b, _ in k) - min(a for a, _, _ in k)
         row = {"step": i, "ctx_reqs": s["ctx_reqs"], "ctx_tokens": s["ctx_tokens"], "gen_reqs": s["gen_reqs"],
                "kernels": len(k), "nccl_kernels": len(nccl),
-               "gpu_span": span, "busy": busy, "nccl": n_u, "compute": c_u,
+               "window": float(s["end"] - s["ts"]), "gpu_span": span, "busy": busy, "nccl": n_u, "compute": c_u,
                "overlap": n_u + c_u - busy, "idle": span - busy,
                "_nccl_durs": [b - a for a, b in sorted(nccl)],
                "_nccl_names": [s.get("nccl_names", {}).get(iv, "") for iv in sorted(nccl)]}
@@ -220,6 +225,24 @@ def main():
     with (run / "summary.csv").open() as f:
         points = sorted(csv.DictReader(f), key=lambda r: float(r["start_epoch"]))
     names = [f"b{p['batch']}_i{p['input_len']}_o{p['output_len']}" for p in points]
+    # (point, phase, which steps): a point's own shape, or for co-location runs its mixed
+    # steps and the decode-only steps between them.
+    groups = []
+    for p, name in zip(points, names):
+        batch, inp, out = int(p["batch"]), int(p["input_len"]), int(p["output_len"])
+        if out > 1:
+            groups.append((name, "decode", lambda r, b=batch: r["ctx_reqs"] == 0 and r["gen_reqs"] == b))
+        else:
+            groups.append((name, "prefill", lambda r, i=inp: r["ctx_tokens"] == i and r["gen_reqs"] == 0))
+    if not points and (run / "colocate.csv").exists():
+        with (run / "colocate.csv").open() as f:
+            probes = sorted(csv.DictReader(f), key=lambda r: float(r["start_epoch"]))
+        names = [f"co_b{p['base_batch']}_p{p['probe_len']}" for p in probes]
+        for p, name in zip(probes, names):
+            b, n = int(p["base_batch"]), int(p["probe_len"])
+            groups.append((name, "mixed", lambda r, b=b, n=n: r["ctx_reqs"] == 1 and r["ctx_tokens"] == n
+                           and r["gen_reqs"] == b))
+            groups.append((name, "decode", lambda r, b=b: r["ctx_reqs"] == 0 and r["gen_reqs"] == b))
 
     layers = layer_kinds()
     print(f"{layers[0]} layers; MLA: {sorted(layers[1])}; dense MLP: {sorted(layers[2])}", file=sys.stderr)
@@ -269,7 +292,7 @@ def main():
 
     fields = sorted({k for r in all_rows for k in r}, key=lambda k: (not k[0].isalpha() or k.startswith("c_"), k))
     head = ["point", "rank", "step", "ctx_reqs", "ctx_tokens", "gen_reqs", "kernels", "nccl_kernels",
-            "gpu_span", "busy", "compute", "compute_max", "nccl", "nccl_transfer", "nccl_wait", "overlap", "idle"]
+            "window", "gpu_span", "busy", "compute", "compute_max", "nccl", "nccl_transfer", "nccl_wait", "overlap", "idle"]
     fields = head + sorted(k for k in fields if k not in head)
     with (run / "trace_steps.csv").open("w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=fields, restval=0)
@@ -284,12 +307,7 @@ def main():
     # Summary: steps of the point's own shape (full decode batch, or a whole prompt),
     # mean over ranks per step, then median over steps.
     summary = []
-    for p, name in zip(points, names):
-        batch, inp, out = int(p["batch"]), int(p["input_len"]), int(p["output_len"])
-        def wanted(r):
-            if out > 1:
-                return r["ctx_reqs"] == 0 and r["gen_reqs"] == batch
-            return r["ctx_tokens"] == inp and r["gen_reqs"] == 0
+    for name, phase, wanted in groups:
         steps = defaultdict(list)
         for r in all_rows:
             if r["point"] == name and wanted(r):
@@ -297,7 +315,7 @@ def main():
         steps = {k: v for k, v in steps.items() if len(v) == len(traces)}
         if not steps:
             continue
-        row = {"point": name, "phase": "decode" if out > 1 else "prefill", "steps": len(steps)}
+        row = {"point": name, "phase": phase, "steps": len(steps)}
         for key in [k for k in fields if k not in ("point", "rank", "step", "ctx_reqs", "ctx_tokens", "gen_reqs")]:
             row[key] = round(statistics.median(statistics.mean(r.get(key, 0) for r in rs) for rs in steps.values()), 3)
         summary.append(row)
@@ -305,7 +323,7 @@ def main():
         w = csv.DictWriter(f, fieldnames=list(summary[0]))
         w.writeheader()
         w.writerows(summary)
-    cols = ["point", "steps", "gpu_span", "busy", "compute", "compute_max", "nccl", "nccl_transfer", "nccl_wait",
+    cols = ["point", "phase", "steps", "window", "gpu_span", "busy", "compute", "compute_max", "nccl", "nccl_transfer", "nccl_wait",
             "overlap", "idle"]
     print("  ".join(f"{c:>12}" for c in cols))
     for r in summary:

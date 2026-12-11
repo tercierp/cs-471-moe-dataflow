@@ -35,6 +35,9 @@ Sets:
              per-request TTFTs (--save-detailed), each step's log time in the steps CSV, and
              <name>.requests.csv (arrival of each request); read with analysis/ttft_order.py.
     o1024    T4's 512-token points with 1024 output tokens, batch 1 to 128
+    mixtrace T3's co-location of 16- and 64-token prompts with a decode batch of 1 or 8 only,
+             each probe run profiled (TORCH_PROFILE=1): the trace holds mixed steps and the
+             decode-only steps between them (analysis/trace_breakdown.py)
     all      grid + prefill
 """
 
@@ -90,7 +93,8 @@ def points(matrix, which):
             "t5": T5_POINTS,
             "stall": [(128, 512, 128), (32, 4096, 128)],
             "ttft": [(8, 32768, 128)],
-            "o1024": [(b, 512, 1024) for b in (1, 8, 32, 128)]}
+            "o1024": [(b, 512, 1024) for b in (1, 8, 32, 128)],
+            "mixtrace": []}
     # Cheapest first: a time-limited job finishes as many points as it can.
     return sorted(dict.fromkeys(sets[which]), key=lambda p: p[0] * (p[1] + p[2]))
 
@@ -180,7 +184,7 @@ def write_requests(path, server_log, start):
         w.writerows(arrivals)
 
 
-def colocate(args, out, base_batch, probe_len):
+def colocate(args, out, base_batch, probe_len, profile=False):
     """T3: single prompts of probe_len tokens, one after another, join a steady decode
     batch of base_batch requests. Each probe's prefill shares one engine step with the
     batch's decodes; compare those mixed steps with the decode-only steps between them."""
@@ -196,7 +200,7 @@ def colocate(args, out, base_batch, probe_len):
         time.sleep(2)
     time.sleep(3)
     t0 = time.time()
-    probe = bench(args, 1, probe_len, 1, T3_PROBES_PER_SIZE)
+    probe = bench(args, 1, probe_len, 1, T3_PROBES_PER_SIZE, profile=profile)
     t1 = time.time()
     still_running = base.poll() is None
     base.terminate()
@@ -277,7 +281,8 @@ def run_point(args, out, writer, capacity, batch, input_len, output_len, text="r
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("set", choices=["grid", "prefill", "smoke", "trace", "t2", "t4", "t3", "t5", "stall", "ttft", "o1024", "all"])
+    parser.add_argument("set", choices=["grid", "prefill", "smoke", "trace", "t2", "t4", "t3", "t5", "stall", "ttft", "o1024",
+                                        "mixtrace", "all"])
     parser.add_argument("--layout", required=True)
     parser.add_argument("--base-url", required=True)
     parser.add_argument("--server-log", type=Path, required=True)
@@ -303,8 +308,10 @@ def main():
                 for text in (["random", "speed"] if args.set in ("t5", "ttft") else ["random"]):
                     run_point(args, args.out, writer, capacity, batch, input_len, output_len, text, tag)
                     f.flush()
-    if args.set == "t3":
-        rows = [colocate(args, args.out, b, p) for b in T3_BASE_BATCHES for p in T3_PROBES]
+    if args.set in ("t3", "mixtrace"):
+        probes = T3_PROBES if args.set == "t3" else [16, 64]
+        rows = [colocate(args, args.out, b, p, profile=args.profile and args.set == "mixtrace")
+                for b in T3_BASE_BATCHES for p in probes]
         with (args.out / "colocate.csv").open("w", newline="") as f:
             w = csv.DictWriter(f, fieldnames=list(rows[0]))
             w.writeheader()

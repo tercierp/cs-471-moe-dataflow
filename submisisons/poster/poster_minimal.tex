@@ -1,7 +1,7 @@
 % CS-471 poster, minimal variant of poster_draft.tex (same numbers), A0 portrait, in the style of the PARSA lab posters: a 3x3 grid, one figure per
 % block, at most two short phrases, a conclusion bar, thumbs for problems and fixes.
-% Compile with pdflatex (Overleaf). Figures: analysis/figures.py and analysis/poster_figures.py,
-% upload submisisons/figures/ next to this file as figures/.
+% Compile with pdflatex (Overleaf). Figures: analysis/poster_figures_colorblind.py (colourblind-safe palette),
+% upload submisisons/figures-colorblind/ next to this file as figures-colorblind/.
 % Colours: Okabe-Ito qualitative scheme from the colorblind package (CTAN), safe for all common
 % colour-vision deficiencies. Problems and fixes are also told apart by the thumb's direction.
 \documentclass[25pt, a0paper, portrait, margin=0mm, innermargin=16mm,
@@ -16,7 +16,7 @@
 % OkabeIto defines OI1..OI7 (and OI0 = black); keep-defaults leaves xcolor's red, blue, ... and
 % \color untouched, since the poster only uses the semantic names below.
 \usepackage[OkabeIto, keep-defaults]{colorblind}
-\graphicspath{{../figures/}{figures/}}
+\graphicspath{{../figures-colorblind/}{figures-colorblind/}}
 
 % Semantic colours: change the scheme here and the whole poster follows.
 \colorlet{parsablue}{OI5}   % blue        #0072B2  frame, titles, conclusion bars
@@ -78,7 +78,7 @@
 \begin{columns}
 \column{0.333}
 \cell{MoE Serving on 8 GPUs}{
-    \fig{14cm}{figures-colorblind/p_setup.pdf}
+    \fig{14cm}{p_setup.pdf}
     \plain{320B parameters, 18B active per token}
     \plain{304 GB of experts: more than three 94 GB GPUs}
     \question{Where does the step time go?}
@@ -88,17 +88,16 @@
 }
 \column{0.333}
 \cell{Measuring Without Counters}{
-    \fig{14cm}{figures-colorblind/p_timeline.pdf}
+    \fig{14cm}{p_timeline.pdf}
     
-     \plain{\textbf{Analytical roofline} compare intensity to the ridge of the model $\rightarrow$ performance upper-bound :}
-     \subplain{Estimate read bandwidth and matrix mul benchmark $\rightarrow$ achievable peak of 660–870 FLOP/B}
-    \plain{\textbf{Kernel timelines $t_{k}$} of all 8 GPUs for utilization}
-    \subplain{Nsight CUDA trace / VLLM's PyTorch profiler}
-    \subplain{$\Rightarrow$ bounding factors (B/W, compute, latency)}
-    
-    \plain{\textbf{Overlap} between classes and communication}
-    \subplain{$ t_{step} = t_{comp} + t_{HBM} + t_{intra} + t_{inter} + t_{CPU}$}
-      
+    \plain{\textbf{Roofline}: intensity vs ridge $\rightarrow$ upper bound}
+    \subplain{Measured peaks $\rightarrow$ ridge 637 FLOP/B}
+    \plain{\textbf{Kernel timelines}: time per kernel family}
+    \subplain{vLLM's PyTorch profiler, all 8 GPUs}
+    \subplain{With the roofline $\Rightarrow$ memory- or compute-bound}
+    \plain{\textbf{Step split} per GPU, each moment counted once}
+    \subplain{$t_{step} = t_{comp} + t_{comm} + t_{wait} + t_{idle}$, overlap $<$1\%}
+
     \takeaway{Exclusive time split per step and GPU}
 }
 \column{0.333}
@@ -132,7 +131,7 @@
 \begin{columns}
 \column{0.333}
 \cell{Where the Step Time Goes}{
-    \fig{16.5cm}{figures-colorblind/p_split.pdf}
+    \fig{16.5cm}{p_split.pdf}
     \plain{Decode: all-reduce 26-43\% of the step}
     \plain{512 tokens: GPU work under half the pass}
     \plain{8192 tokens: all-reduce 83-93\% of compute}
@@ -140,7 +139,7 @@
 }
 \column{0.333}
 \cell{Kernel Inefficiency}{
-    \fig{16.5cm}{figures-colorblind/p_roofline_narrow.pdf}
+    \fig{16.5cm}{p_roofline_narrow.pdf}
     \plain{Decode experts at 2-13 FLOP/B, ridge at 637}
     \plain{8192 tokens: dense MLP, MLA past the ridge}
     \plain{8192-token prefill: experts at 341 FLOP/B}
@@ -149,7 +148,7 @@
 }
 \column{0.333}
 \cell{Launch Inefficiency}{
-    \fig{16.5cm}{figures-colorblind/p_graphs.pdf}
+    \fig{16.5cm}{p_graphs.pdf}
     \plain{Past 256 tokens: 27-61 ms of CPU overhead}
     \plain{Graphs to 1024 tokens: -44\% for 8\% of KV cache}
     \plain{Prompt joining decode: 2.8-14$\times$ longer step}
@@ -161,16 +160,17 @@
 \begin{columns}
 \column{0.333}
 \cell{Topology Inefficiency}{
-    \fig{16.5cm}{figures-colorblind/p_topology.pdf}
-    \bad{\textbf{4x2} (half nodes) : additional 300ms of \textbf{all-reduce}}
-     \subplain{Work is shared between more nodes, which increases communication overall}
-    \subplain{Bigger share of communication is done inter-node on infiniBand instead of using intra-node NVLink}
-    \bad{4$\times$2: 64 MiB all-reduce +23\% as vLLM starts it}
+    \fig{16.5cm}{p_topology.pdf}
+    \bad{\textbf{4$\times$2}: +300 ms \textbf{all-reduce} per 8192-token pass}
+    \subplain{Both GPUs on one socket $\rightarrow$ 1 ring: 4.4 vs 3.2 ms}
+    \subplain{Two rings: still 1.45$\times$ slower than 2$\times$4 (open)}
+    \bad{4$\times$2: all-reduce +23\% as vLLM starts it}
+    \subplain{Shared CPU cores; pinned: no slowdown}
     \takeaway{Use few, full nodes}
 }
 \column{0.333}
 \cell{Layout Inefficiency}{
-    \fig{16.5cm}{figures-colorblind/p_layout.pdf}
+    \fig{16.5cm}{p_layout.pdf}
     \bad{Batch $\le$32: TEP8 waits 3-5$\times$ (most experts)}
     \bad{Output 1024: TEP8 still 7-9\% behind at batch $\le$8}
     \bad{Expert balancing: TEP8 decode +1-2\%}

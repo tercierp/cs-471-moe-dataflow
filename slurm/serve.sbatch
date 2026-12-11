@@ -55,6 +55,8 @@ VARIANT=${CG_MAX:+-cg$CG_MAX}${CG_MODE:+-cg${CG_MODE,,}}
 ALGO=${NCCL_ALGO:-}
 ALGO=${ALGO#allreduce:}
 VARIANT+=${T7:+-t7}${NCCL_ALGO:+-nccl${ALGO,,}}${NCCL_MIN_NCHANNELS:+-ch$NCCL_MIN_NCHANNELS}
+# Expert kernels forced to DeepGEMM (VLLM_USE_DEEP_GEMM=1 VLLM_MOE_USE_DEEP_GEMM=1): TP8 picks Triton by default.
+VARIANT+=${VLLM_MOE_USE_DEEP_GEMM:+-deepgemm}
 # CPU_LOG=1 (T7): CPU load per core and per thread on every node during the
 # sweep (benchmarks/cpu_sample.py; analysis/cpu_load.py), with NCCL's threads named.
 if [[ -n ${CPU_LOG:-} ]]; then
