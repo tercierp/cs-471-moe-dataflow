@@ -15,9 +15,14 @@ Rank 0 prints one JSON line per pattern: median and p10/p90 all-reduce time in m
     python3 benchmarks/ar_interleave.py --launch task    # one SLURM task per GPU
     python3 benchmarks/ar_interleave.py --launch spawn   # one task per node, one process per GPU
 
+    python3 benchmarks/ar_interleave.py --launch spawn_pinned   # as spawn, each process on its own cores
+
 With --launch, each line also carries the process layout, and a first line
 gives the cores each rank may run on. "spawn" starts the GPU processes the way vLLM starts
 its workers: one SLURM task per node spawns one process per GPU, which inherit its cores.
+"spawn_pinned" then pins process i to the i-th equal share of those cores, as SLURM pins one
+task per GPU, before CUDA and NCCL start: if it runs as fast as "task", the shared cores are
+the cause of spawn's slower all-reduces.
 Without --launch, the output is as before (the T7 probe).
 """
 
@@ -125,15 +130,20 @@ def probe(rank, world, local, launch=None):
 def spawned(i, launch):
     """GPU process i of this node: ranks are numbered by node, as SLURM numbers tasks."""
     n = torch.cuda.device_count()
+    if launch == "spawn_pinned":
+        # Before CUDA and NCCL start, so that NCCL's threads inherit the share.
+        cpus = sorted(os.sched_getaffinity(0))
+        share = len(cpus) // n
+        os.sched_setaffinity(0, cpus[i * share:(i + 1) * share])
     probe(int(os.environ["SLURM_NODEID"]) * n + i, int(os.environ["SLURM_NNODES"]) * n, i, launch)
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--launch", choices=["task", "spawn"])
+    parser.add_argument("--launch", choices=["task", "spawn", "spawn_pinned"])
     args = parser.parse_args()
-    if args.launch == "spawn":
-        torch.multiprocessing.spawn(spawned, args=("spawn",), nprocs=torch.cuda.device_count())
+    if args.launch in ("spawn", "spawn_pinned"):
+        torch.multiprocessing.spawn(spawned, args=(args.launch,), nprocs=torch.cuda.device_count())
     else:
         probe(int(os.environ["SLURM_PROCID"]), int(os.environ["SLURM_NTASKS"]),
               int(os.environ["SLURM_LOCALID"]) % torch.cuda.device_count(), args.launch)

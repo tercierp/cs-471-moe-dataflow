@@ -32,7 +32,8 @@ if [[ -n ${LAUNCH_TEST:-} ]]; then
     log_job_env "${OUT%.jsonl}.env.txt"
     : > "$OUT"
     port=29511
-    for launch in task spawn; do
+    # LAUNCH_ORDER: the layouts and their order, e.g. "spawn_pinned spawn task" (default "task spawn").
+    for launch in ${LAUNCH_ORDER:-task spawn}; do
         mkdir -p "${OUT%.jsonl}-nccl/$launch"
         export NCCL_DEBUG_FILE=${OUT%.jsonl}-nccl/$launch/%h-%p.log MASTER_PORT=$((port++)) LAUNCH=$launch
         if [[ $launch == task ]]; then step=(); else step=(--ntasks="$SLURM_NNODES" --ntasks-per-node=1); fi
