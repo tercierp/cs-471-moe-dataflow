@@ -1,6 +1,8 @@
 """Figures for the final report and poster, regenerated from the result CSVs.
 
     python analysis/figures.py            # writes submisisons/figures/*.pdf and *.csv
+    python analysis/figures.py --colorblind   # same figures in the Okabe-Ito palette, images to
+                                              # submisisons/figures-colorblind (data stays in figures/)
 
 Every figure also writes the numbers it plots as <name>.csv next to the PDF, so the
 text can quote them and a reviewer can check them.
@@ -24,6 +26,7 @@ import glob
 import importlib.util
 import json
 import statistics
+import sys
 from collections import defaultdict
 from pathlib import Path
 
@@ -49,6 +52,19 @@ COLORS = {
     "nccl_transfer": "#C44E52", "nccl_wait": "#F2A6A8", "idle": "#FFFFFF",
     "TP8": "#4C72B0", "TEP8": "#DD8452", "2x4": "#4C72B0", "4x2": "#DD8452",
 }
+# --colorblind: the Okabe-Ito palette of the poster (poster_figures_colorblind.py), same roles.
+COLORBLIND = "--colorblind" in sys.argv
+if COLORBLIND:
+    COLORS.update({
+        "moe": "#0072B2", "gemm": "#009E73", "attention": "#56B4E9", "hyper_connection": "#F0E442",
+        "gemm_dense_mla_out": "#009E73", "gemm_kda_shared": "#666666",
+        "gemm_dense_mlp": "#009E73", "gemm_mla": "#56B4E9", "gemm_output": "#D55E00", "gemm_kda": "#666666",
+        "gemm_shared": "#CC79A7",
+        "quant_norm_act": "#999999", "other": "#D9D9D9",
+        "nccl_transfer": "#D55E00", "nccl_wait": "#E69F00",
+        "TP8": "#0072B2", "TEP8": "#E69F00", "2x4": "#0072B2", "4x2": "#E69F00",
+    })
+IMG = REPO / ("submisisons/figures-colorblind" if COLORBLIND else "submisisons/figures")
 LABELS = {
     "moe": "Routed experts", "gemm": "Other GEMMs", "attention": "Attention (KDA, MLA)",
     "gemm_dense_mla_out": "Dense MLP, MLA, output GEMMs", "gemm_kda_shared": "KDA, shared-expert GEMMs",
@@ -73,8 +89,9 @@ plt.rcParams.update({"font.size": 9, "axes.spines.top": False, "axes.spines.righ
 
 def save(fig, name, rows):
     OUT.mkdir(parents=True, exist_ok=True)
-    fig.savefig(OUT / f"{name}.pdf", bbox_inches="tight")
-    fig.savefig(OUT / f"{name}.png", bbox_inches="tight", dpi=200)
+    IMG.mkdir(parents=True, exist_ok=True)
+    fig.savefig(IMG / f"{name}.pdf", bbox_inches="tight")
+    fig.savefig(IMG / f"{name}.png", bbox_inches="tight", dpi=200)
     plt.close(fig)
     with (OUT / f"{name}.csv").open("w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(dict.fromkeys(k for r in rows for k in r)))
@@ -187,13 +204,18 @@ def roofline():
     # (phase, tokens in the pass, requests): a decode step of batch b passes b tokens.
     shapes = {p: ("decode", b, b) if o > 1 else ("prefill", i, 1) for p in POINTS for b, i, o in [shape(p)]}
     rows = []
-    fig, ax = plt.subplots(figsize=(3.8, 3.6))
+    fig, ax = plt.subplots(figsize=(6.4, 3.6))
     ridge = p / b
     ax.plot([0.5, ridge, 3000], [0.5 * b / 1e12, p / 1e12, p / 1e12], color="black", linewidth=1)
     ax.text(ridge * 0.85, p / 1e12 * 1.3, f"ridge {ridge:.0f} FLOP/B", fontsize=7, ha="right")
-    ax.text(1.5, 1.5 * b / 1e12 * 1.6, f"HBM {b / 1e12:.2f} TB/s", fontsize=7, rotation=33)
+    # The data sit just under the memory roof: label it from the empty space above, with an arrow.
+    ax.annotate(f"HBM {b / 1e12:.2f} TB/s", xy=(25, 25 * b / 1e12), xytext=(0.7, 400), fontsize=7,
+                arrowprops=dict(arrowstyle="->", linewidth=0.6, color="black"))
     ax.text(ridge * 1.15, p / 1e12 * 1.3, f"FP8 {p / 1e15:.2f} PFLOP/s", fontsize=7, ha="left")
     markers = dict(zip(POINTS, "osvP^D"))
+    # The 8192-token points carry their intensity, the numbers the report quotes; offsets in points.
+    label_at = {"gemm_dense_mlp": (6, -9), "gemm_mla": (6, -3), "gemm_kda": (-26, 14), "gemm_shared": (-8, 2),
+                "moe": (2, -11)}
     for (layout, topology), points in sorted(runs.items()):
         if topology != "2x4":
             continue
@@ -222,8 +244,14 @@ def roofline():
                              "hbm_gbs": round(nbytes / (ms / 1e3) / 1e9, 0)})
                 if layout == "TEP8" and fam != "moe":
                     continue  # the same GEMM kernels as TP8: only the experts differ by layout
-                ax.scatter(intensity, perf / 1e12, marker=markers[point], s=26, color=COLORS[fam],
-                           edgecolor="black" if layout == "TEP8" else "none", linewidth=0.8, zorder=3)
+                if layout == "TP8" and t == 8192 and fam in label_at:
+                    dx, dy = label_at[fam]
+                    ax.annotate(f"{intensity:.0f}", (intensity, perf / 1e12), xytext=(dx, dy),
+                                textcoords="offset points", fontsize=6, ha="left" if dx > 0 else "right",
+                                va="center", arrowprops=dict(arrowstyle="-", linewidth=0.5) if abs(dx) > 20 else None)
+                ax.scatter(intensity, perf / 1e12, marker=markers[point], s=34 if layout == "TEP8" else 28,
+                           color=COLORS[fam], edgecolor="black" if layout == "TEP8" else "none",
+                           linewidth=1.6, zorder=3)
     ax.set_xscale("log")
     ax.set_yscale("log")
     ax.set_xlabel("Arithmetic intensity (FLOP/byte)")
@@ -235,11 +263,12 @@ def roofline():
     legend = [Line2D([], [], marker="o", linestyle="", color=COLORS[g], label=LABELS[g] if g != "moe" else "Routed experts")
               for g in ["moe", *gemm_groups] if g in plotted]
     legend.append(Line2D([], [], marker="o", linestyle="", markerfacecolor="white", markeredgecolor="black",
-                         label="black edge: TEP8 experts"))
-    legend += [Line2D([], [], marker=m, linestyle="", color="gray", label=POINTS[k].replace("\n", " "))
-               for k, m in markers.items()]
+                         markeredgewidth=1.6, label="Black edge: TEP8's routed experts"))
+    # Shapes in outline only, so that no shape reads as a group colour.
+    legend += [Line2D([], [], marker=m, linestyle="", markerfacecolor="none", markeredgecolor="black",
+                      label=POINTS[k].replace("\n", " ")) for k, m in markers.items()]
     ax.set_ylim(top=p / 1e12 * 3)
-    ax.legend(handles=legend, fontsize=6, frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.18), ncol=3)
+    ax.legend(handles=legend, fontsize=7, frameon=False, loc="center left", bbox_to_anchor=(1.02, 0.5))
     save(fig, "roofline", rows)
 
 
@@ -352,8 +381,8 @@ def t4_winner():
 # with full DeepGEMM warm-up count, the first 3 per setting by job ID (run_filter.py).
 T3_CONFIG = "TP8-2x4"
 T6_SETTINGS = [("default", "", "#555555"),
-               ("CUDA graphs to 1024 tokens", "-cg1024", "#4C72B0"),
-               ("graphs to 1024, full graphs requested for\nmixed steps: vLLM keeps decode-only graphs", "-cg1024-cgfull", "#C44E52")]
+               ("CUDA graphs to 1024 tokens", "-cg1024", COLORS["TP8"]),
+               ("graphs to 1024, full graphs requested for\nmixed steps: vLLM keeps decode-only graphs", "-cg1024-cgfull", COLORS["nccl_transfer"])]
 
 
 def prefill_ms(run, tokens):
